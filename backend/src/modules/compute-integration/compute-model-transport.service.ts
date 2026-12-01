@@ -1,4 +1,5 @@
-import { ConflictException, ForbiddenException, HttpException, Injectable, Optional, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, HttpException, Injectable, Logger, Optional, ServiceUnavailableException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ComputeIntegrationService } from './compute-integration.service';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -6,6 +7,8 @@ import { PaymentModeSchema } from 'shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ComputeAccountingService } from './compute-accounting.service';
 import { ComputeProtocolClient } from './compute-protocol.client';
+import { computeNextRun, computePollDelay } from './compute-job-scheduling';
+import { exceptionDetails } from '../../common/errors/error-diagnostics';
 
 export interface ComputeChatFunding {
   userId?: string;
@@ -21,8 +24,48 @@ export const ComputeChatContextSchema = z.object({ userId: z.string().min(1), me
 
 @Injectable()
 export class ComputeModelTransportService {
+  private readonly logger = new Logger(ComputeModelTransportService.name);
   constructor(private readonly prisma: PrismaService, private readonly accounting: ComputeAccountingService,
-    private readonly protocol: ComputeProtocolClient, @Optional() private readonly integrations?: ComputeIntegrationService) {}
+    private readonly protocol: ComputeProtocolClient, @Optional() private readonly integrations?: ComputeIntegrationService,
+    @Optional() private readonly config?: ConfigService) {}
+
+  private wakeFee(executionId: string) {
+    const now = new Date();
+    // Do not override a wait time already returned by compute or reclaim a running job.
+    void this.prisma.computeIntegrationJob.updateMany({ where: { businessId: `fee_${executionId}`, kind: 'FEE',
+      status: 'PENDING', attempts: 0, nextRunAt: { gt: now } }, data: { nextRunAt: now } })
+      .catch(error => this.logger.warn({ event: 'compute_fee_wakeup_pending', executionId, diagnostic: exceptionDetails(error) }));
+  }
+
+  private observeResponse(response: Response, executionId: string, signal?: AbortSignal | null): Response {
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      signal?.removeEventListener('abort', finish);
+      this.wakeFee(executionId);
+    };
+    if (!response.body) { finish(); return response; }
+    const reader = response.body.getReader();
+    let released = false;
+    const release = () => { if (!released) { released = true; reader.releaseLock(); } };
+    signal?.addEventListener('abort', finish, { once: true });
+    if (signal?.aborted) finish();
+    const stream = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        try {
+          const { done, value } = await reader.read();
+          if (done) { finish(); release(); controller.close(); }
+          else controller.enqueue(value);
+        } catch (error) { finish(); release(); controller.error(error); }
+      },
+      async cancel(reason) {
+        finish();
+        try { await reader.cancel(reason); } finally { release(); }
+      },
+    }, { highWaterMark: 0 });
+    return new Response(stream, { status: response.status, statusText: response.statusText, headers: response.headers });
+  }
 
   async provider(enterpriseId: string, connection: { baseURL: string; apiKey: string; credentialId: string }, funding: ComputeChatFunding = {}) {
     const member = await this.prisma.enterpriseMember.findFirst({ where: { enterpriseId,
@@ -58,7 +101,7 @@ export class ComputeModelTransportService {
         } });
         if (!claimed.count) throw new ConflictException('原模型请求已经提交或结果未知，只能查询原执行');
         await tx.computeIntegrationJob.upsert({ where: { businessId: `fee_${execution.id}` }, update: {}, create: {
-          enterpriseId, businessId: `fee_${execution.id}`, kind: 'FEE', status: 'PENDING', nextRunAt: new Date(Date.now() + 60000),
+          enterpriseId, businessId: `fee_${execution.id}`, kind: 'FEE', status: 'PENDING', nextRunAt: computeNextRun(computePollDelay(0, this.config)),
         } });
       });
       if (init.signal?.aborted) {
@@ -70,8 +113,14 @@ export class ComputeModelTransportService {
         init.signal.throwIfAborted();
       }
       // One durable execution per physical request. Never retry generation in this transport.
-      return this.protocol.request(url.pathname, { method: 'POST', enterpriseId, executionId: execution.id,
-        apiKey: credential.apiKey, rawBody: Buffer.from(init.body), contentType: 'application/json', signal: init.signal ?? undefined }, url.origin);
+      try {
+        const response = await this.protocol.request(url.pathname, { method: 'POST', enterpriseId, executionId: execution.id,
+          apiKey: credential.apiKey, rawBody: Buffer.from(init.body), contentType: 'application/json', signal: init.signal ?? undefined }, url.origin);
+        return this.observeResponse(response, execution.id, init.signal);
+      } catch (error) {
+        this.wakeFee(execution.id);
+        throw error;
+      }
     }) as typeof fetch };
   }
 }

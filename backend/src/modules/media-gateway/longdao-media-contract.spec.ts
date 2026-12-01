@@ -35,6 +35,18 @@ describe('Longdao media receipt contract', () => {
     expect(mediaClientActions(evidence, 'pending', true).canStartNewRequest).toBe(false);
   });
 
+  it('keeps an accepted task with no trustworthy upstream status pending rather than failed', async () => {
+    const body = contractResult('original', { operation: 'query', submission_status: 'accepted',
+      status: null, is_final: null, billing: { status: 'pending', actual_cost_cny: null } }).contract;
+    const result = await readLongdaoMedia(new Response(JSON.stringify(body), { headers: { 'Retry-After': '15' } }), 'key', 'original');
+    const evidence = executionEvidence(result);
+    expect(evidence).toMatchObject({ generationStatus: null, isFinal: null, billing: { status: 'pending', actualCostCny: null } });
+    expect(evidence).not.toHaveProperty('taskError');
+    expect(result.headers['retry-after']).toBe('15');
+    expect(mediaClientActions(evidence, 'pending', true)).toMatchObject({ generationFinished: false,
+      shouldPoll: true, pollPurpose: 'generation', canStartNewRequest: false });
+  });
+
   it.each([
     { status: 'not_charged', actual_cost_cny: '1' },
     { status: 'unknown', actual_cost_cny: '0' },

@@ -40,10 +40,12 @@ export const BillingResponse = z.object({ contract_version: z.literal(1), enterp
   gross_cny: Money.nullable(), exchange_rate: z.string().regex(/^\d+(?:\.\d+)?$/), usage: z.record(z.unknown()).nullable(),
   settlement_status: z.enum(['unsettled', 'committed']), settlement_receipt: SettlementResponse.nullable(),
   finalized_at: z.string().datetime({ offset: true }).nullable(),
+  next_poll_after_ms: z.number().int().nonnegative().safe().optional(), billing_error: z.string().optional(),
 }).superRefine((value, ctx) => {
   if (value.fee_status === 'final' ? !Id.safeParse(value.bill_id).success || value.bill_version !== 1 || value.gross_cny === null || !value.finalized_at
     : value.gross_cny !== null || value.bill_id !== '' || value.bill_version !== 0) ctx.addIssue({ code: 'custom', message: 'Fee state mismatch' });
   if ((value.settlement_status === 'committed') !== Boolean(value.settlement_receipt)) ctx.addIssue({ code: 'custom', message: 'Receipt state mismatch' });
+  if (value.settlement_status === 'committed' && value.fee_status !== 'final') ctx.addIssue({ code: 'custom', message: 'Settlement requires final fee' });
 });
 export const BalanceResponse = z.object({ enterprise_id: Id, currency: z.literal('CNY'), total_paid_cny: Money,
   available_paid_cny: Money, frozen_paid_cny: Money, sequence: Sequence, observed_at: z.string().datetime({ offset: true }) });

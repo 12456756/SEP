@@ -1,7 +1,8 @@
 import { ConflictException, HttpException, Injectable, Logger, Optional } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { randomUUID } from 'node:crypto';
-import { ComputeSettlementReceiptSchema, ComputeTransferReceiptSchema, computeIntegrationErrorMessages } from 'shared';
+import { ConfigService } from '@nestjs/config';
+import { ComputeSettlementReceiptSchema, ComputeTransferReceiptSchema } from 'shared';
 import { ComputeIntegrationJob, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ComputeRemoteAdapter } from './compute-remote.adapter';
@@ -9,34 +10,68 @@ import { ComputeIntegrationService } from './compute-integration.service';
 import { errorMessage, sanitizeError } from '../../common/errors/error-diagnostics';
 import { ComputeFundsService } from './compute-funds.service';
 import { StoredRegistrationSnapshot, wireParse } from './compute-wire-contract';
+import { computeJobFailure, computeJobSetting, runComputeJobs } from './compute-job-scheduling';
 
 @Injectable()
 export class ComputeIntegrationWorker {
   private readonly logger = new Logger(ComputeIntegrationWorker.name);
-  constructor(private readonly prisma: PrismaService, private readonly remote: ComputeRemoteAdapter, private readonly service: ComputeIntegrationService, @Optional() private readonly funds?: ComputeFundsService) {}
+  private delivering = false;
+  private provisioning = false;
+  constructor(private readonly prisma: PrismaService, private readonly remote: ComputeRemoteAdapter, private readonly service: ComputeIntegrationService,
+    @Optional() private readonly funds?: ComputeFundsService, @Optional() private readonly config?: ConfigService) {}
 
   @Cron('*/1 * * * *')
-  async deliver() {
-    if (!this.remote.isConnected()) return;
+  async provision() {
+    if (this.provisioning || !this.remote.isConnected()) return;
+    this.provisioning = true;
+    try { await this.provisionAccounts(); } finally { this.provisioning = false; }
+  }
+
+  private async provisionAccounts() {
     const ready = await this.prisma.enterpriseComputeBinding.findMany({
       where: { status: 'READY', mode: { not: 'ENTERPRISE' } },
       select: { enterpriseId: true }, orderBy: { updatedAt: 'asc' }, take: 20,
     });
     for (const binding of ready) await this.completeConnection(binding.enterpriseId);
+    await this.processJobs(['PROVISION'], 20, 1);
+  }
+
+  @Cron('*/5 * * * * *')
+  async deliver() {
+    if (this.delivering || !this.remote.isConnected()) return;
+    this.delivering = true;
+    try {
+      await this.processJobs(['TRANSFER', 'SETTLEMENT'],
+        computeJobSetting(this.config, 'COMPUTE_SETTLEMENT_BATCH_SIZE', 100, 1000),
+        computeJobSetting(this.config, 'COMPUTE_SETTLEMENT_CONCURRENCY', 2, 16));
+    } finally { this.delivering = false; }
+  }
+
+  private async processJobs(kinds: string[], batchSize: number, concurrency: number) {
     const now = new Date();
-    const jobs = await this.prisma.computeIntegrationJob.findMany({ where: { kind: { in: ['PROVISION', 'SETTLEMENT', 'TRANSFER'] }, OR: [
+    const pages = await Promise.all(kinds.map(kind => this.prisma.computeIntegrationJob.findMany({ where: { kind, OR: [
       { status: 'PENDING', nextRunAt: { lte: now } }, { status: 'RUNNING', leaseUntil: { lte: now } },
-    ] }, orderBy: { nextRunAt: 'asc' }, take: 20 });
-    for (const job of jobs) {
+    ] }, orderBy: [{ nextRunAt: 'asc' }, { id: 'asc' }], take: batchSize })));
+    // Reserve room for both funding transfers and settlements, even if one has a large backlog.
+    const jobs: ComputeIntegrationJob[] = [];
+    for (let i = 0; i < batchSize && jobs.length < batchSize; i++) {
+      for (let page = 0; page < pages.length && jobs.length < batchSize; page++) {
+        const job = pages[page][i];
+        if (job) jobs.push(job);
+      }
+    }
+    const counts = { completed: 0, failed: 0 };
+    await runComputeJobs(jobs, concurrency, async job => {
       const token = randomUUID();
       const acquired = await this.prisma.computeIntegrationJob.updateMany({ where: { id: job.id, OR: [
         { status: 'PENDING', nextRunAt: { lte: now } }, { status: 'RUNNING', leaseUntil: { lte: now } },
       ] }, data: { status: 'RUNNING', leaseToken: token, leaseUntil: new Date(Date.now() + 120000), attempts: { increment: 1 } } });
-      if (!acquired.count) continue;
+      if (!acquired.count) return;
       try {
         if (job.kind !== 'PROVISION') {
           await this.deliverAccounting(job, token);
-          continue;
+          counts.completed++;
+          return;
         }
         const enterprise = await this.prisma.enterprise.findUnique({ where: { id: job.enterpriseId }, select: { name: true, status: true,
           members: { where: { role: 'ENTERPRISE_ADMIN' }, select: { user: { select: { email: true,
@@ -70,27 +105,17 @@ export class ComputeIntegrationWorker {
         const result = await this.remote.provision(request);
         await this.service.saveProvisioned(job.enterpriseId, result, job.id, token);
         await this.completeConnection(job.enterpriseId);
+        counts.completed++;
       } catch (error) {
-        const response = sanitizeError(error instanceof HttpException ? error.getResponse() : error);
-        const record = response && typeof response === 'object' && !Array.isArray(response) ? response : {};
-        const nested = record.error && typeof record.error === 'object' && !Array.isArray(record.error) ? record.error : {};
-        const remoteCode = record.code ?? nested.code ?? record.reason;
-        const code = typeof remoteCode === 'string' && /^[A-Z][A-Z0-9_]{0,99}$/.test(remoteCode) ? remoteCode
-          : job.kind === 'PROVISION' ? 'PROVISIONING_FAILED' : 'ACCOUNTING_SYNC_FAILED';
-        const message = (errorMessage(response) ?? computeIntegrationErrorMessages[code] ?? '远端同步失败，请查询原操作').slice(0, 2000);
+        const failure = computeJobFailure(error, job.attempts, job.kind === 'PROVISION' ? 'PROVISIONING_FAILED' : 'ACCOUNTING_SYNC_FAILED');
+        const { code, message, blocked } = failure;
         const rejected = job.kind === 'TRANSFER' && code === 'COMPUTE_TRANSFER_REJECTED';
-        const blocked = ['MODE_NOT_ENABLED', 'ENTERPRISE_UNAVAILABLE', 'LOCAL_DECISION_NOT_READY', 'IDEMPOTENCY_CONFLICT',
-          'INVALID_SERVICE_SIGNATURE', 'INVALID_SERVICE_AUTH', 'SEP_INTEGRATION_DISABLED', 'COMPUTE_CREDENTIAL_DELIVERY_INVALID',
-          'COMPUTE_IDENTITY_MISMATCH', 'INVALID_ENTERPRISE_IDENTITY', 'ENCRYPTION_KEY_VERSION_MISMATCH',
-          'LOCAL_PASSWORD_REQUIRED', 'INVALID_PASSWORD_HASH', 'EMAIL_ALREADY_EXISTS',
-          'COMPUTE_REGISTRATION_SECRET_UNAVAILABLE'].includes(code)
-          || job.kind === 'PROVISION' && code === 'COMPUTE_CONTRACT_INVALID';
         await this.prisma.$transaction(async tx => {
           if (rejected) await tx.$queryRaw`SELECT id FROM enterprises WHERE id = ${job.enterpriseId} FOR UPDATE`;
           const updated = await tx.computeIntegrationJob.updateMany({ where: { id: job.id, status: 'RUNNING', leaseToken: token },
             data: { status: rejected ? 'SUCCEEDED' : blocked ? 'BLOCKED' : 'PENDING', leaseToken: null, leaseUntil: null,
               lastErrorCode: code, lastErrorMessage: message,
-              nextRunAt: new Date(Date.now() + Math.min(60000, 1000 * 2 ** Math.min(job.attempts, 6)) + Math.floor(Math.random() * 1000)) } });
+              nextRunAt: failure.nextRunAt } });
           if (updated.count && job.kind === 'PROVISION') await tx.enterpriseComputeBinding.updateMany({ where: { enterpriseId: job.enterpriseId, status: { not: 'READY' } },
             data: { status: 'FAILED', lastErrorCode: code, lastErrorMessage: message } });
           if (updated.count && rejected) {
@@ -99,9 +124,12 @@ export class ComputeIntegrationWorker {
             await tx.computeIntegrationTransfer.updateMany({ where: { id: row.id, status: 'PENDING' }, data: { status: 'FAILED' } });
           }
         });
+        counts.failed++;
         this.logger.warn({ event: 'compute_integration_pending', enterpriseId: job.enterpriseId, jobId: job.id, kind: job.kind });
       }
-    }
+    });
+    if (jobs.length) this.logger.log({ event: 'compute_integration_batch', kinds, scanned: jobs.length, ...counts,
+      durationMs: Date.now() - now.getTime() });
   }
 
   private async completeConnection(enterpriseId: string) {

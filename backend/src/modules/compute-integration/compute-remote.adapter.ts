@@ -72,7 +72,8 @@ export class ComputeRemoteAdapter {
     const bill = await this.billing(input.enterpriseId, input.executionId);
     if (bill.fee_status !== 'final' || bill.bill_id !== input.billId || bill.bill_version !== input.billVersion || bill.kind !== input.kind
       || !new Decimal(bill.gross_cny!).eq(input.grossCny)) throw new ConflictException({ code: 'SETTLEMENT_RECEIPT_MISMATCH', message: '远端最终费用与本地结算决定不一致' });
-    const response = wireParse(SettlementResponse, await this.client().json(`/api/v1/sep/executions/${this.id(input.executionId)}/settlement`, {
+    const response = bill.settlement_status === 'committed' ? bill.settlement_receipt!
+      : wireParse(SettlementResponse, await this.client().json(`/api/v1/sep/executions/${this.id(input.executionId)}/settlement`, {
       method: 'POST', enterpriseId: input.enterpriseId, idempotencyKey: input.businessId,
       body: { contract_version: 1, enterprise_id: input.enterpriseId, settlement_id: input.businessId, bill_id: input.billId,
         bill_version: input.billVersion, currency: 'CNY', gross_cny: input.grossCny, free_cny: input.freeCny, paid_cny: input.paidCny },
@@ -106,9 +107,11 @@ export class ComputeRemoteAdapter {
 
   async billing(enterpriseId: string, executionId: string) {
     const response = wireParse(BillingResponse, await this.client().json(`/api/v1/sep/executions/${this.id(executionId)}/billing`, { enterpriseId }));
-    if (response.enterprise_id !== enterpriseId || response.execution_id !== executionId) throw new ConflictException('费用响应与原企业或执行不一致');
+    if (response.enterprise_id !== enterpriseId || response.execution_id !== executionId) throw new ConflictException({
+      code: 'COMPUTE_IDENTITY_MISMATCH', message: '费用响应与原企业或执行不一致' });
     if (response.settlement_receipt && (response.settlement_receipt.enterprise_id !== enterpriseId || response.settlement_receipt.execution_id !== executionId
-      || response.settlement_receipt.bill_id !== response.bill_id)) throw new ConflictException('费用响应的结算回执归属不一致');
+      || response.settlement_receipt.bill_id !== response.bill_id)) throw new ConflictException({
+      code: 'SETTLEMENT_RECEIPT_MISMATCH', message: '费用响应的结算回执归属不一致' });
     return response;
   }
 
@@ -124,7 +127,9 @@ export class ComputeRemoteAdapter {
       ...(response.task_id ? { taskId: response.task_id } : {}) };
     const fee: ComputeExecutionFee = response.fee_status === 'final' ? { ...base, status: 'FINAL', billId: response.bill_id, billVersion: response.bill_version, grossCny: response.gross_cny! }
       : { ...base, status: response.fee_status === 'reconciling' ? 'RECONCILING' : 'PENDING' };
-    return { fee, usage: response.usage, executionStatus: response.execution_status };
+    return { fee, usage: response.usage, executionStatus: response.execution_status,
+      ...(response.next_poll_after_ms !== undefined ? { nextPollAfterMs: response.next_poll_after_ms } : {}),
+      ...(response.billing_error !== undefined ? { billingError: response.billing_error } : {}) };
   }
 
   async queryTransfer(input: ComputeTransferIntent & { remoteAccountId: string }) {

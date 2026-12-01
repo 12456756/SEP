@@ -6,7 +6,7 @@ describe('Enterprise model execution transport', () => {
     let id = 0;
     const db: any = { enterpriseMember: { findFirst: jest.fn().mockResolvedValue({ id: 'member1', userId: 'user1' }) },
       computeIntegrationExecution: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
-      computeIntegrationJob: { upsert: jest.fn() } };
+      computeIntegrationJob: { upsert: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 1 }) } };
     db.$transaction = (fn: any) => fn(db);
     const accounting: any = { createExecution: jest.fn(async () => ({ id: `exec${++id}` })) };
     const protocol: any = { request: jest.fn(async () => new Response('{}')) };
@@ -73,5 +73,61 @@ describe('Enterprise model execution transport', () => {
     expect(protocol.request).toHaveBeenCalledTimes(1);
     expect(accounting.createExecution).toHaveBeenCalledTimes(1);
     expect(integrations.selectEnterpriseCredential).not.toHaveBeenCalled();
+  });
+
+  it('wakes recovery after the response body ends, not when streaming headers arrive', async () => {
+    const { service, connection, db, protocol } = setup();
+    let stream!: ReadableStreamDefaultController<Uint8Array>;
+    protocol.request.mockResolvedValue(new Response(new ReadableStream({ start(controller) { stream = controller; } }), {
+      headers: { 'Content-Type': 'text/event-stream', 'X-Request-ID': 'original-request' },
+    }));
+    const provider = await service.provider('ent1', connection, { memberId: 'member1' });
+    const response = await provider.fetch(provider.baseURL + '/chat/completions', { method: 'POST', body: '{"model":"m"}' });
+    expect(response.headers.get('X-Request-ID')).toBe('original-request');
+    expect(db.computeIntegrationJob.updateMany).not.toHaveBeenCalled();
+    const text = response.text();
+    stream.enqueue(new TextEncoder().encode('data: original\n\n'));
+    await Promise.resolve();
+    expect(db.computeIntegrationJob.updateMany).not.toHaveBeenCalled();
+    stream.close();
+    await expect(text).resolves.toBe('data: original\n\n');
+    expect(db.computeIntegrationJob.updateMany).toHaveBeenCalledTimes(1);
+    expect(db.computeIntegrationJob.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ businessId: 'fee_exec1', status: 'PENDING', attempts: 0 }),
+    }));
+    const firstRunAt = db.computeIntegrationJob.upsert.mock.calls[0][0].create.nextRunAt.getTime();
+    expect(firstRunAt - Date.now()).toBeLessThanOrEqual(5000);
+  });
+
+  it('keeps the durable recovery task on cancellation and never retries generation', async () => {
+    const { service, connection, db, protocol } = setup();
+    const cancel = jest.fn();
+    protocol.request.mockResolvedValue(new Response(new ReadableStream({ cancel })));
+    const provider = await service.provider('ent1', connection, { memberId: 'member1' });
+    const response = await provider.fetch(provider.baseURL + '/chat/completions', { method: 'POST', body: '{"model":"m"}' });
+    await response.body!.cancel('client disconnected');
+    expect(cancel).toHaveBeenCalledWith('client disconnected');
+    expect(db.computeIntegrationJob.updateMany).toHaveBeenCalledTimes(1);
+    expect(protocol.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves a stream failure and schedules the original execution for fee recovery', async () => {
+    const { service, connection, db, protocol } = setup();
+    protocol.request.mockResolvedValue(new Response(new ReadableStream({ pull(controller) { controller.error(new Error('stream disconnected')); } })));
+    const provider = await service.provider('ent1', connection, { memberId: 'member1' });
+    const response = await provider.fetch(provider.baseURL + '/chat/completions', { method: 'POST', body: '{"model":"m"}' });
+    await expect(response.text()).rejects.toThrow('stream disconnected');
+    expect(db.computeIntegrationJob.updateMany).toHaveBeenCalledTimes(1);
+    expect(protocol.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the original model failure if the best-effort wakeup fails', async () => {
+    const { service, connection, db, protocol } = setup();
+    protocol.request.mockRejectedValue(new Error('original network failure'));
+    db.computeIntegrationJob.updateMany.mockRejectedValue(new Error('database temporarily unavailable'));
+    const provider = await service.provider('ent1', connection, { memberId: 'member1' });
+    await expect(provider.fetch(provider.baseURL + '/chat/completions', { method: 'POST', body: '{"model":"m"}' })).rejects.toThrow('original network failure');
+    expect(db.computeIntegrationJob.upsert).toHaveBeenCalledTimes(1);
+    expect(protocol.request).toHaveBeenCalledTimes(1);
   });
 });
