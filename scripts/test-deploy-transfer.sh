@@ -39,7 +39,7 @@ TEST_UPLOAD_FAIL=false bash "$SCRIPT_DIR/deploy-standalone.sh"
 grep -Fq 'sha256sum --check --status' "$TEST_CALLS"
 grep -Fq -- '--strip-components=1' "$TEST_CALLS"
 grep -Fq "$first_tag" "$TEST_CALLS"
-grep -Fq 'python3 deploy/standalone/blue-green.py "$release_action" --tag "$release_tag"' "$TEST_CALLS"
+grep -Fq 'python3 "deploy/standalone/$tool" "$release_action" --tag "$release_tag"' "$TEST_CALLS"
 echo 'PASS: successful upload proceeds to archive verification and deployment'
 
 : > "$TEST_CALLS"
@@ -88,3 +88,35 @@ echo 'PASS: rollback remains available after main advances to a different commit
 if SEP_DEPLOY_ACTION=stage SEP_DEPLOY_TAG=111111111111 bash "$SCRIPT_DIR/deploy-standalone.sh"; then exit 1; fi
 [[ ! -s "$TEST_CALLS" ]]
 echo 'PASS: a tag from another commit is rejected before network activity'
+
+: > "$TEST_CALLS"
+SEP_DEPLOY_ACTION=app-stage TEST_UPLOAD_FAIL=false bash "$SCRIPT_DIR/deploy-standalone.sh"
+grep -Fq "$first_tag app-stage" "$TEST_CALLS"
+grep -Fq 'tool=app-release.py' "$TEST_CALLS"
+grep -Fq 'sha256sum --check --status' "$TEST_CALLS"
+echo 'PASS: routine staging uploads the exact checked commit using the app release tool'
+
+for action in app-activate app-rollback app-status; do
+  : > "$TEST_CALLS"
+  GITHUB_SHA=1111111111111111111111111111111111111111 SEP_DEPLOY_ACTION="$action" SEP_DEPLOY_TAG="$first_tag" bash "$SCRIPT_DIR/deploy-standalone.sh"
+  grep -Fq "$first_tag $action" "$TEST_CALLS"
+  grep -Fq '/www/sep/app-releases' "$TEST_CALLS"
+  ! grep -q '^curl\|^timeout' "$TEST_CALLS"
+done
+echo 'PASS: routine controls use the original release tool even after main changes'
+
+: > "$TEST_CALLS"
+if SEP_DEPLOY_ACTION=app-stage SEP_DEPLOY_TAG=111111111111 bash "$SCRIPT_DIR/deploy-standalone.sh"; then exit 1; fi
+[[ ! -s "$TEST_CALLS" ]]
+echo 'PASS: routine staging rejects a tag from another commit'
+
+: > "$TEST_CALLS"
+SEP_DEPLOY_ACTION=schema-rehearse TEST_UPLOAD_FAIL=false bash "$SCRIPT_DIR/deploy-standalone.sh"
+grep -Fq 'tool=schema-release.py' "$TEST_CALLS"
+echo 'PASS: schema rehearsal uses its isolated migration tool'
+
+: > "$TEST_CALLS"
+GITHUB_SHA=1111111111111111111111111111111111111111 SEP_DEPLOY_ACTION=schema-apply SEP_DEPLOY_TAG="$first_tag" TEST_UPLOAD_FAIL=false bash "$SCRIPT_DIR/deploy-standalone.sh"
+grep -Fq "$first_tag schema-apply" "$TEST_CALLS"
+grep -Fq 'tool=schema-release.py' "$TEST_CALLS"
+echo 'PASS: schema apply can reference a rehearsal with the same schema from before the release commit'

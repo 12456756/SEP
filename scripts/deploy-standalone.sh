@@ -8,7 +8,7 @@ SERVER_PORT=${SERVER_PORT:-22}
 SERVER_SSH_KEY=${SERVER_SSH_KEY:?SERVER_SSH_KEY is required}
 RELEASE_SHA=${GITHUB_SHA:-$(git rev-parse HEAD)}
 RELEASE_ACTION=${SEP_DEPLOY_ACTION:-rehearse}
-[[ "$RELEASE_ACTION" =~ ^(rehearse|stage|activate|rollback|status)$ ]] || { echo 'Unsupported isolated deployment action' >&2; exit 1; }
+[[ "$RELEASE_ACTION" =~ ^(app-stage|app-activate|app-rollback|app-status|schema-rehearse|schema-apply|rehearse|stage|activate|rollback|status)$ ]] || { echo 'Unsupported isolated deployment action' >&2; exit 1; }
 KNOWN_HOSTS=$(cd "$(dirname "${BASH_SOURCE[0]}")/../deploy/standalone" && pwd)/known_hosts
 
 [[ "$SERVER_HOST" == 121.37.128.126 ]] || { echo 'SERVER_HOST must be the standalone SEP server' >&2; exit 1; }
@@ -28,12 +28,12 @@ if [[ -n "${GITHUB_RUN_ID:-}" || -n "${GITHUB_RUN_ATTEMPT:-}" ]]; then
 fi
 if [[ -n "${SEP_DEPLOY_TAG:-}" ]]; then
   [[ "$SEP_DEPLOY_TAG" =~ ^[a-f0-9]{12}(-[a-f0-9]{12})?$ ]] || { echo 'Invalid isolated release tag' >&2; exit 1; }
-  if [[ "$RELEASE_ACTION" == rehearse || "$RELEASE_ACTION" == stage ]]; then
+  if [[ "$RELEASE_ACTION" == rehearse || "$RELEASE_ACTION" == stage || "$RELEASE_ACTION" == app-stage || "$RELEASE_ACTION" == schema-rehearse ]]; then
     [[ "$SEP_DEPLOY_TAG" == "${RELEASE_SHA:0:12}"* ]] || { echo 'Release tag must belong to the selected commit' >&2; exit 1; }
   fi
   RELEASE_TAG=$SEP_DEPLOY_TAG
 fi
-if [[ "$RELEASE_ACTION" != rehearse && -z "${SEP_DEPLOY_TAG:-}" ]]; then
+if [[ "$RELEASE_ACTION" != rehearse && "$RELEASE_ACTION" != app-stage && "$RELEASE_ACTION" != schema-rehearse && -z "${SEP_DEPLOY_TAG:-}" ]]; then
   echo 'Select the tag printed by the successful rehearsal' >&2
   exit 1
 fi
@@ -51,7 +51,7 @@ REMOTE_ARCHIVE="$REMOTE_TMP_DIR/sep-release-$RELEASE_SHA.tar.gz"
 
 SSH_OPTIONS=(-i "$KEY_FILE" -p "$SERVER_PORT" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$KNOWN_HOSTS")
 SCP_OPTIONS=(-i "$KEY_FILE" -P "$SERVER_PORT" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$KNOWN_HOSTS")
-if [[ "$RELEASE_ACTION" == activate || "$RELEASE_ACTION" == rollback || "$RELEASE_ACTION" == status ]]; then
+if [[ "$RELEASE_ACTION" == activate || "$RELEASE_ACTION" == rollback || "$RELEASE_ACTION" == status || "$RELEASE_ACTION" == app-activate || "$RELEASE_ACTION" == app-rollback || "$RELEASE_ACTION" == app-status ]]; then
   ssh "${SSH_OPTIONS[@]}" "$SERVER_USER@$SERVER_HOST" bash -s -- "$RELEASE_TAG" "$RELEASE_ACTION" <<'CONTROL'
 set -Eeuo pipefail
 release_tag=$1
@@ -60,19 +60,25 @@ release_source=$(python3 - "$release_tag" "$release_action" <<'PY'
 import json
 from pathlib import Path
 import sys
-root = Path('/www/sep/blue-green') / sys.argv[1]
-state_path = root / 'final/state.json'
+app_release = sys.argv[2].startswith('app-')
+if not app_release and sys.argv[2] != 'status' and any((Path('/www/sep/.deploy') / name).exists() for name in ('active-app-release', 'app-release-pending')):
+    sys.exit('Application releases own this site; use app controls instead of the initial migration tool')
+root = Path('/www/sep/app-releases' if app_release else '/www/sep/blue-green') / sys.argv[1]
+tool = 'app-release.py' if app_release else 'blue-green.py'
+state_path = root / ('state.json' if app_release else 'final/state.json')
 if sys.argv[2] == 'status' and not state_path.exists():
     state_path = root / 'rehearsal/state.json'
 state = json.loads(state_path.read_text())
 source = Path(state['source']).resolve()
 source.relative_to(Path('/www/sep/releases'))
-if not (source / 'deploy/standalone/blue-green.py').is_file():
+if not (source / 'deploy/standalone' / tool).is_file():
     sys.exit('Original release tool is unavailable')
 print(source)
 PY
 )
-python3 "$release_source/deploy/standalone/blue-green.py" "$release_action" --tag "$release_tag"
+tool=blue-green.py
+[[ "$release_action" != app-* ]] || tool=app-release.py
+python3 "$release_source/deploy/standalone/$tool" "$release_action" --tag "$release_tag"
 CONTROL
   exit 0
 fi
@@ -100,5 +106,8 @@ printf '%s  %s\n' "$archive_sha" "$archive_path" | sha256sum --check --status
 tar -xzf "$archive_path" --strip-components=1 -C "$release_root/source"
 rm -f "$archive_path"
 cd "$release_root/source"
-python3 deploy/standalone/blue-green.py "$release_action" --tag "$release_tag"
+tool=blue-green.py
+[[ "$release_action" != app-* ]] || tool=app-release.py
+[[ "$release_action" != schema-* ]] || tool=schema-release.py
+python3 "deploy/standalone/$tool" "$release_action" --tag "$release_tag"
 REMOTE

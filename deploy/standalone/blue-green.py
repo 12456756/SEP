@@ -567,15 +567,26 @@ def old_migrator():
     raise RuntimeError('Current migrator image is not recorded')
 
 
-def build_images(tag):
+def build_images(tag, runtime=None):
     global LOG_PATH
     LOG_PATH = ROOT / 'tmp' / ('blue-green-build-' + tag + '.private.log')
     LOG_PATH.parent.mkdir(mode=0o700, exist_ok=True)
-    images = {'backend': 'sep-blue-backend:' + tag, 'web': 'sep-blue-web:' + tag, 'migrator': 'sep-migrator:' + tag}
+    prefix = 'sep-app' if runtime else 'sep-blue'
+    images = {'backend': prefix + '-backend:' + tag, 'web': prefix + '-web:' + tag, 'migrator': 'sep-migrator:' + tag}
     names = run('docker', 'image', 'ls', '--format', '{{.Repository}}:{{.Tag}}').splitlines()
     if any(image in names for image in images.values()):
         raise RuntimeError('Immutable candidate image already exists')
-    backend, web, migrator = inspect(OLD_BACKEND)['Config']['Image'], inspect(OLD_WEB)['Config']['Image'], old_migrator()
+    if runtime:
+        # Name the exact locally inspected images for Dockerfile FROM arguments.
+        bases = {kind: f'sep-app-base-{kind}:{tag}' for kind in ('backend', 'web', 'migrator')}
+        if any(image in names for image in bases.values()):
+            raise RuntimeError('Immutable build base tag already exists')
+        for kind, name in bases.items():
+            image_id = inspect(runtime[kind])['Id']
+            run('docker', 'image', 'tag', image_id, name)
+        backend, web, migrator = bases['backend'], bases['web'], bases['migrator']
+    else:
+        backend, web, migrator = inspect(OLD_BACKEND)['Config']['Image'], inspect(OLD_WEB)['Config']['Image'], old_migrator()
     for target, name in [('migrator', images['migrator']), ('runner', images['backend'])]:
         print('Building ' + target, flush=True)
         run('docker', 'build', '--pull=false', '--build-arg', 'SEP_BUILDER_BASE_IMAGE=' + migrator,
@@ -585,13 +596,15 @@ def build_images(tag):
     print('Building paired web image', flush=True)
     run('docker', 'build', '--pull=false', '--network=none', '--build-arg', 'SEP_WEB_BASE_IMAGE=' + web,
         '--build-arg', 'SEP_BACKEND_MODULES_IMAGE=' + images['migrator'],
-        '--build-arg', 'SEP_API_ORIGIN=http://sep-blue-backend:3001',
+        '--build-arg', 'SEP_API_ORIGIN=http://' + (runtime['targetBackend'] if runtime else 'sep-blue-backend') + ':3001',
         '-f', SOURCE / 'deploy/standalone/Dockerfile.web-domain', '-t', images['web'], SOURCE)
     return images
 
 
 def execute(action, tag):
     global LOG_PATH
+    if action != 'status' and any((ROOT / '.deploy' / name).exists() for name in ('active-app-release', 'app-release-pending')):
+        raise RuntimeError('Application releases own this site; use app-stage/app-activate/app-rollback instead')
     release = Release(tag, 'rehearsal' if action == 'rehearse' else 'final')
     if action == 'status' and not release.state_path.exists():
         release = Release(tag, 'rehearsal')

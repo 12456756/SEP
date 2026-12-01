@@ -27,6 +27,8 @@ jobs:
       - name: Check transfer and rollback safety
         run: |
           python3 -m unittest discover -s deploy/standalone -p 'test_blue_green.py' -v
+          python3 -m unittest discover -s deploy/standalone -p 'test_app_release.py' -v
+          python3 -m unittest discover -s deploy/standalone -p 'test_schema_release.py' -v
           bash -n scripts/deploy-standalone.sh deploy/standalone/sep-deploy.sh deploy/production/sep-deploy.sh
           bash scripts/test-deploy-transfer.sh
           bash deploy/standalone/test-sep-deploy.sh

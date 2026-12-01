@@ -4,12 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: 'rehearse: clone DB only; stage: maintenance + final migration; activate: open verified candidate; rollback: restore retained group'
+        description: 'schema-rehearse/apply: reviewed additive migration; app-*: routine release; other actions: initial migration only'
         type: choice
-        default: rehearse
-        options: [rehearse, stage, activate, rollback, status]
+        default: app-stage
+        options: [app-stage, app-activate, app-rollback, app-status, schema-rehearse, schema-apply, rehearse, stage, activate, rollback, status]
       release_tag:
-        description: 'Copy the release tag from rehearsal; required for stage/activate/rollback/status'
+        description: 'Use the candidate release tag for activation/rollback/status; initial stage requires its rehearsal tag'
         type: string
         default: ''
 
@@ -46,7 +46,7 @@ jobs:
         with:
           node-version: 22
       - name: Require successful Quality Gates for this commit
-        if: inputs.action == 'rehearse' || inputs.action == 'stage'
+        if: inputs.action == 'rehearse' || inputs.action == 'stage' || inputs.action == 'app-stage' || inputs.action == 'schema-rehearse' || inputs.action == 'schema-apply'
         timeout-minutes: 25
         env:
           GITHUB_TOKEN: ${{ github.token }}
