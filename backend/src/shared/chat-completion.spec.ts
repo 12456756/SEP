@@ -54,11 +54,32 @@ describe('ChatCompletionRequestSchema tool round trip', () => {
     'data:image/svg+xml;base64,PHN2Zz4=',
     'data:image/png;base64,not base64',
     'data:image/png;base64,YQ=',
+    'data:image/png;base64,=AAA',
+    'data:image/png;base64,AA=A',
+    'data:image/png;base64,AAAA====',
+    'data:image/png;base64,',
     'file:///tmp/image.png',
   ])('rejects unsupported or malformed image URL %s', (url) => {
     expect(ChatCompletionRequestSchema.safeParse({ model: 'test', messages: [{ role: 'user', content: [
       { type: 'image_url', image_url: { url } },
     ] }] }).success).toBe(false);
+  });
+
+  it.each([3_800_000, 16 * 1024 * 1024])('accepts %i original image bytes without overflowing validation', (bytes) => {
+    const url = `data:image/png;base64,${Buffer.alloc(bytes, 1).toString('base64')}`;
+    const request = { model: 'test', messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url } }] }] };
+    expect(ChatCompletionRequestSchema.safeParse(request).success).toBe(true);
+  });
+
+  it.each([16 * 1024 * 1024 + 1, 17 * 1024 * 1024])('returns a validation error for %i original image bytes without throwing', (bytes) => {
+    const url = `data:image/png;base64,${Buffer.alloc(bytes, 1).toString('base64')}`;
+    const result = ChatCompletionRequestSchema.safeParse({ model: 'test', messages: [{ role: 'user', content: [
+      { type: 'image_url', image_url: { url } },
+    ] }] });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: ['messages', 0, 'content', 0, 'image_url', 'url'], message: expect.stringContaining('16 MiB') }),
+    ]));
   });
 
   it('rejects multimodal content outside user messages and malformed content parts', () => {

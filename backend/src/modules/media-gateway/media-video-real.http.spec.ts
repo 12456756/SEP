@@ -231,11 +231,19 @@ describe('real video controller and guard HTTP', () => {
     }
   });
 
-  it('applies the 10MiB upload cap and rejects additional multipart fields', async () => {
+  it('accepts a 16 MiB reference, rejects larger files and additional multipart fields', async () => {
     await post('/references').attach('file', MEDIA_MOCK_PNG, { filename: 'reference.png', contentType: 'image/png' }).expect(201);
     expect(media.reference).toHaveBeenCalledWith(videoClaims, expect.objectContaining({ mimetype: 'image/png', buffer: MEDIA_MOCK_PNG }), expect.anything());
     media.reference.mockClear();
-    await post('/references').attach('file', Buffer.alloc(10 * 1024 * 1024 + 1), 'large.png').expect(413);
+    await post('/references').attach('file', Buffer.alloc(16 * 1024 * 1024), 'limit.png').expect(201);
+    expect(media.reference).toHaveBeenCalledWith(videoClaims, expect.objectContaining({ size: 16 * 1024 * 1024 }), expect.anything());
+    media.reference.mockClear();
+    const response = await post('/references').attach('file', Buffer.alloc(16 * 1024 * 1024 + 1), 'large.png').expect(413);
+    expect(response.body).toMatchObject({
+      message: '图生视频参考图片不能超过 16 MiB（单张原始文件大小）',
+      code: 'FILE_TOO_LARGE', field: 'file', maxBytes: 16 * 1024 * 1024,
+      error: { code: 'FILE_TOO_LARGE', message: '图生视频参考图片不能超过 16 MiB（单张原始文件大小）', param: 'file', maxBytes: 16 * 1024 * 1024 },
+    });
     await post('/references').field('supplier', 'not-accepted').attach('file', MEDIA_MOCK_PNG, 'ref.png').expect(400);
     expect(media.reference).not.toHaveBeenCalled();
   });

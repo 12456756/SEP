@@ -98,6 +98,13 @@ describe('UserService 头像上传', () => {
     expect(storage.put).not.toHaveBeenCalled();
   });
 
+  it('accepts a 16 MiB avatar through the shared file validator', async () => {
+    const bytes = Buffer.alloc(16 * 1024 * 1024);
+    image().buffer.copy(bytes);
+    await expect(service.uploadAvatar('u1', image('avatar.png', bytes))).resolves.toHaveProperty('avatar');
+    expect(storage.put).toHaveBeenCalledWith(expect.objectContaining({ buffer: bytes }));
+  });
+
   it('接受 JPEG / WebP，且 MIME 由服务端推导', async () => {
     await service.uploadAvatar('u1', image('a.jpg', Buffer.from('ffd8ff0000', 'hex')));
     expect(storage.put).toHaveBeenCalledWith(expect.objectContaining({ mime: 'image/jpeg' }));

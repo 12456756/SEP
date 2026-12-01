@@ -8,12 +8,12 @@ import {
 import { randomUUID } from 'crypto';
 import { extname } from 'path';
 import { PrismaService } from '../../prisma/prisma.service';
-import { UpdateProfileDto, UserProfileResponse } from 'shared';
+import { IMAGE_INPUT_MAX_BYTES, UpdateProfileDto, UserProfileResponse } from 'shared';
 import { EnterpriseContextService } from '../enterprise/enterprise-context.service';
 import { StorageService } from '../upload/storage/storage.service';
 import { validateUploadedFile } from '../upload/file-validator';
 
-export const MAX_USER_AVATAR_SIZE = 2 * 1024 * 1024;
+export const MAX_USER_AVATAR_SIZE = IMAGE_INPUT_MAX_BYTES;
 const AVATAR_PATH = '/api/users/avatars/';
 const AVATAR_FILENAME =
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.(png|jpg|jpeg|webp)$/;
@@ -77,13 +77,13 @@ export class UserService {
   ): Promise<{ avatar: string }> {
     if (!file?.buffer?.length) throw new BadRequestException('请选择头像图片');
     if (file.buffer.length > MAX_USER_AVATAR_SIZE || file.size > MAX_USER_AVATAR_SIZE) {
-      throw new PayloadTooLargeException('头像不能超过 2MB');
+      throw new PayloadTooLargeException('头像不能超过 16 MiB');
     }
     const extension = extname(file.originalname).toLowerCase();
     if (!['.png', '.jpg', '.jpeg', '.webp'].includes(extension)) {
       throw new BadRequestException('头像仅支持 PNG、JPEG、WebP 图片');
     }
-    const validated = validateUploadedFile({ ...file, size: file.buffer.length });
+    const validated = validateUploadedFile({ ...file, size: file.buffer.length }, MAX_USER_AVATAR_SIZE);
     const filename = `${randomUUID()}.${validated.ext}`;
     const key = `user-avatars/${filename}`;
     const avatar = `${AVATAR_PATH}${filename}`;

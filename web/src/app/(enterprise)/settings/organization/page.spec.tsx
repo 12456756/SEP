@@ -64,9 +64,18 @@ describe('企业 Logo 设置', () => {
     const input = await screen.findByLabelText('选择企业 Logo');
     fireEvent.change(input, { target: { files: [new File(['svg'], 'logo.svg', { type: 'image/svg+xml' })] } });
     expect(screen.getByRole('alert')).toHaveTextContent('请选择 PNG、JPG 或 WebP 图片');
-    fireEvent.change(input, { target: { files: [new File([new Uint8Array(2 * 1024 * 1024 + 1)], 'logo.png', { type: 'image/png' })] } });
-    expect(screen.getByRole('alert')).toHaveTextContent('不能超过 2 MB');
+    fireEvent.change(input, { target: { files: [new File([new Uint8Array(16 * 1024 * 1024 + 1)], 'logo.png', { type: 'image/png' })] } });
+    expect(screen.getByRole('alert')).toHaveTextContent('不能超过 16 MiB');
     expect(mocks.upload).not.toHaveBeenCalled();
+  });
+
+  it('allows a 16 MiB enterprise logo to reach the upload endpoint', async () => {
+    mocks.upload.mockResolvedValue({ logo: '/large.png' });
+    setup();
+    const input = await screen.findByLabelText('选择企业 Logo');
+    fireEvent.change(input, { target: { files: [new File([new Uint8Array(16 * 1024 * 1024)], 'logo.png', { type: 'image/png' })] } });
+    await screen.findByText('企业 Logo 已更新');
+    expect(mocks.upload).toHaveBeenCalledWith('/enterprise/logo', expect.any(FormData));
   });
 
   it('上传失败保留原头像并显示错误', async () => {

@@ -22,7 +22,7 @@ describe('effective runtime capabilities', () => {
     expect(result.parameters.quality).toMatchObject({ values: ['auto', 'high'], valuesMode: 'suggested' });
     expect(result.referenceSupport.maxCount).toBe(2);
     expect(result.referenceRules).toContainEqual({ operation: 'edit', minCount: 1, maxCount: 2,
-      maxInputBytes: 5242880, mimeTypes: ['image/png', 'image/jpeg', 'image/webp'] });
+      maxInputBytes: 16777216, mimeTypes: ['image/png', 'image/jpeg', 'image/webp'] });
   });
   it('publishes adapter limits without turning profile suggestions into fixed options', () => {
     const profile = MediaProfileSchema.parse({ profileId: 'image-test', kind: 'image', modelId: 'future-image', displayName: '图片',
@@ -34,7 +34,7 @@ describe('effective runtime capabilities', () => {
     expect(result.parameters.quality).not.toHaveProperty('default');
     expect(result.referenceRules).toEqual([
       { operation: 'generate', minCount: 0, maxCount: 0, maxInputBytes: 0, mimeTypes: [] },
-      { operation: 'edit', minCount: 1, maxCount: 4, maxInputBytes: 5242880, mimeTypes: ['image/png', 'image/jpeg', 'image/webp'] },
+      { operation: 'edit', minCount: 1, maxCount: 4, maxInputBytes: 16777216, mimeTypes: ['image/png', 'image/jpeg', 'image/webp'] },
     ]);
     expect(validateMediaParameterConstraints({ width: 2048, height: 3072 }, 'generate', result.constraints)).toEqual([]);
     expect(validateMediaParameterConstraints({ width: 2048 }, 'generate', result.constraints)).toHaveLength(2);

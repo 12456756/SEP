@@ -23,7 +23,7 @@ afterEach(cleanup);
 beforeEach(() => vi.resetAllMocks());
 
 describe('explicit media profile management', () => {
-  it('saves separate reference-video limits and formats without changing the image limit', async () => {
+  it('saves separate reference-video limits and raises the image reference limit to 16 MiB', async () => {
     const video = MediaVideoProfileSchema.parse({ ...videoFixture.profile, enabled: false, verified: false });
     vi.mocked(api.patch).mockResolvedValue(video);
     render(<QueryClientProvider client={new QueryClient()}><MediaProfileWorkflow kind="video" model={{ modelId: video.modelId, displayName: video.displayName }} profile={video} /></QueryClientProvider>);
@@ -38,7 +38,7 @@ describe('explicit media profile management', () => {
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith(`/admin/media/video/profiles/${video.profileId}`, expect.objectContaining({
       operations: ['image-to-video', 'video-to-video'], capabilities: expect.objectContaining({ supportsVideoToVideo: true,
         maxVideoReferenceCount: 3, maxVideoReferenceBytes: 80 * 1024 * 1024, videoReferenceMimeTypes: ['video/mp4'],
-        maxInputBytes: video.capabilities.maxInputBytes, maxReferenceCount: video.capabilities.maxReferenceCount }),
+        maxInputBytes: 16 * 1024 * 1024, maxReferenceCount: video.capabilities.maxReferenceCount }),
     })));
   });
   it('saves quality suggestions, reference count and output limit for an auto-discovered image profile', async () => {

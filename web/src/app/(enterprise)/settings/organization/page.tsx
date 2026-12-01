@@ -10,6 +10,7 @@ import { ThemeLogo } from '@/components/ui/theme-logo';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { CenteredSpinner } from '@/components/ui/feedback';
+import { IMAGE_INPUT_MAX_BYTES } from 'shared/image-input-limits';
 
 export default function OrganizationPage() {
   const { data: enterprise, isLoading, isError } = useEnterpriseInfo();
@@ -30,8 +31,8 @@ export default function OrganizationPage() {
       setError('请选择 PNG、JPG 或 WebP 图片');
       return;
     }
-    if (!file.size || file.size > 2 * 1024 * 1024) {
-      setError('图片不能为空，且不能超过 2 MB');
+    if (!file.size || file.size > IMAGE_INPUT_MAX_BYTES) {
+      setError('图片不能为空，且不能超过 16 MiB');
       return;
     }
     try {
@@ -71,7 +72,7 @@ export default function OrganizationPage() {
                     <Upload className="mr-2 h-4 w-4" />
                     {upload.isPending ? '正在上传…' : enterprise?.logo ? '更换 Logo' : '上传 Logo'}
                   </Button>
-                  <p className="text-sm text-fg-muted">支持 PNG、JPG、WebP，最大 2 MB，建议使用正方形图片。</p>
+                  <p className="text-sm text-fg-muted">支持 PNG、JPG、WebP，最大 16 MiB，建议使用正方形图片。</p>
                   <p className="text-sm text-fg-muted">上传后自动保存，并同步显示在企业侧边栏。</p>
                 </>
               ) : (

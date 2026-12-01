@@ -466,6 +466,25 @@ describe('Gateway tool-call HTTP round trip', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('forwards an unchanged 16 MiB Base64 image through the HTTP validation pipeline', async () => {
+    const url = `data:image/png;base64,${Buffer.alloc(16 * 1024 * 1024, 1).toString('base64')}`;
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(completion)));
+    await request(app.getHttpServer()).post(endpoint).send({ model: body.model, messages: [{ role: 'user', content: [
+      { type: 'image_url', image_url: { url } },
+    ] }] }).expect(200);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).messages[0].content[0].image_url.url).toBe(url);
+  });
+
+  it('rejects an image one byte above 16 MiB with HTTP 400 before upstream dispatch', async () => {
+    const url = `data:image/png;base64,${Buffer.alloc(16 * 1024 * 1024 + 1, 1).toString('base64')}`;
+    const response = await request(app.getHttpServer()).post(endpoint).send({ model: body.model, messages: [{ role: 'user', content: [
+      { type: 'image_url', image_url: { url } },
+    ] }] }).expect(400);
+    expect(response.body.error).toMatchObject({ code: 'INVALID_PARAMETER', param: 'messages.0.content.0.image_url.url',
+      message: expect.stringContaining('16 MiB') });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it.each([400, 429, 503])('returns upstream %s with JSON before any SSE headers', async (status) => {
     const error = { message: 'Tool message rejected', type: 'invalid_request_error', code: 'INVALID_TOOL_MESSAGE', param: 'messages[2].tool_call_id' };
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error }), { status }));

@@ -31,7 +31,8 @@ describe('real video contracts', () => {
     for (const mimeType of ['image/jpeg', 'image/webp']) {
       expect(MediaVideoRealReferenceSchema.parse({ ...ref, mimeType }).mimeType).toBe(mimeType);
     }
-    for (const extra of [{ mock: true }, { bytes: 'private' }, { mimeType: 'image/heic' }, { byteLength: 10 * 1024 * 1024 + 1 }]) {
+    expect(MediaVideoRealReferenceSchema.safeParse({ ...ref, byteLength: 16 * 1024 * 1024 }).success).toBe(true);
+    for (const extra of [{ mock: true }, { bytes: 'private' }, { mimeType: 'image/heic' }, { byteLength: 16 * 1024 * 1024 + 1 }]) {
       expect(MediaVideoRealReferenceSchema.safeParse({ ...ref, ...extra }).success).toBe(false);
     }
   });

@@ -1,8 +1,7 @@
 import { Body, Controller, Get, Header, Logger, Param, Post, Query, Req, Res, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { FileInterceptor } from '@nestjs/platform-express';
 import { SkipThrottle } from '@nestjs/throttler';
-import { memoryStorage } from 'multer';
+import { ImageUploadInterceptor } from '../../common/interceptors/image-upload.interceptor';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { pipeline } from 'node:stream/promises';
@@ -31,7 +30,7 @@ import { VideoReferenceUploadInterceptor, type VideoReferenceUploadRequest } fro
 @ApiResponse({ status: 404, description: 'Resource not found in current scope' })
 @ApiResponse({ status: 409, description: 'Configuration, concurrency or idempotency conflict; cancellation unsupported' })
 @ApiResponse({ status: 410, description: 'Reference or original result expired' })
-@ApiResponse({ status: 413, description: 'Reference exceeds 10MiB' })
+@ApiResponse({ status: 413, description: 'Reference image exceeds 16 MiB' })
 @ApiResponse({ status: 429, description: 'Current operation rate limited; preserves upstream body and Retry-After, with X-SEP-Receipt-ID when saved' })
 @ApiResponse({ status: 502, description: 'Upstream response or media integrity failure' })
 @ApiResponse({ status: 503, description: 'Execution disabled, storage or verified pricing unavailable' })
@@ -55,7 +54,7 @@ export class MediaVideoRealController {
   @ApiOperation({ summary: 'Upload a validated JPEG, PNG or WebP reference without conversion' })
   @ApiConsumes('multipart/form-data')
   @ApiBody({ schema: { type: 'object', required: ['file'], properties: { file: { type: 'string', format: 'binary' } } } })
-  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: VIDEO_REFERENCE_MAX_BYTES, files: 1, fields: 0, parts: 2 } }))
+  @UseInterceptors(ImageUploadInterceptor(VIDEO_REFERENCE_MAX_BYTES, '图生视频参考图片'))
   reference(@ClientEmployment() claims: ClientEmploymentClaims, @UploadedFile() file: Express.Multer.File, @Body() fields: unknown) {
     return this.media.reference(claims, file, fields);
   }

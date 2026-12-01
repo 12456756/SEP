@@ -3,9 +3,16 @@ import { inspectReferenceImage } from './media-reference-image';
 import { referenceFixture } from './media-reference.test-support';
 import { MEDIA_MOCK_PNG } from './media-gateway-mock.adapter';
 
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = 16 * 1024 * 1024;
 
 describe('reference images (original bytes)', () => {
+  it('inspects a valid PNG larger than the former 5 MiB and 10 MiB caps', async () => {
+    const bytes = await sharp({ create: { width: 2300, height: 2300, channels: 3, background: 'red' } })
+      .png({ compressionLevel: 0 }).toBuffer();
+    expect(bytes.length).toBeGreaterThan(10 * 1024 * 1024);
+    expect(bytes.length).toBeLessThan(MAX_BYTES);
+    await expect(inspectReferenceImage(bytes, MAX_BYTES, 'image/png')).resolves.toMatchObject({ width: 2300, height: 2300 });
+  });
   it.each(['jpeg', 'webp'] as const)('fully inspects %s without changing the input bytes', async format => {
     const bytes = await referenceFixture(format);
     const original = Buffer.from(bytes);

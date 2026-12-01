@@ -161,6 +161,17 @@ describe('MediaVideoConfigService real configuration', () => {
     expect(await f.service.getAvailableProfiles('user-1')).toEqual([expect.objectContaining({ profileId: f.row.profileId })]);
   });
 
+  it('verifies and publishes a video profile with a 16 MiB reference-image limit', async () => {
+    const f = realSetup();
+    f.row.capabilities.maxInputBytes = 16 * 1024 * 1024;
+    await expect(f.service.verifyProfile(f.row.profileId, { expectedConfigVersion: f.row.configVersion }))
+      .resolves.toMatchObject({ profile: { verified: true } });
+    expect(await f.service.getRuntimeVideoV3('ent-1')).toMatchObject({ profiles: [{
+      adapter: { available: true, referenceSupport: { maxInputBytes: 16 * 1024 * 1024 } },
+      referenceRules: expect.arrayContaining([expect.objectContaining({ operation: 'image-to-video', maxInputBytes: 16 * 1024 * 1024 })]),
+    }] });
+  });
+
   it('discovers and synchronizes only exact h3 without generation or pricing calls', async () => {
     const f = realSetup();
     expect(await f.service.discoverModels()).toMatchObject({ mock: false, executionTested: false,

@@ -11,7 +11,7 @@ const SCOPE = 'enterprise-private:member-private:subscription-private';
 const ID = 'image_private-1';
 const BYTES = Buffer.from([0, 255, 128, 10, 0, 194, 169]);
 const policies = [
-  { kind: 'reference' as const, ttl: 900, budget: 5 * 1024 * 1024,
+  { kind: 'reference' as const, ttl: 900, budget: 16 * 1024 * 1024,
     invalid: 'INVALID_REFERENCE', invalidStatus: 400, expired: 'REFERENCE_EXPIRED' },
   { kind: 'output' as const, ttl: 86400, budget: 25 * 1024 * 1024,
     invalid: 'OUTPUT_FAILED', invalidStatus: 502, expired: 'RESULT_EXPIRED' },

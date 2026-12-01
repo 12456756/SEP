@@ -1,6 +1,6 @@
 import { HttpException, Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { MediaGatewayIdSchema, MediaGatewayReferenceSchema } from 'shared';
+import { IMAGE_REFERENCE_MAX_BYTES, MediaGatewayIdSchema, MediaGatewayReferenceSchema } from 'shared';
 import { RedisService } from '../../redis/redis.service';
 import { exceptionDetails } from '../../common/errors/error-diagnostics';
 
@@ -11,7 +11,7 @@ type CacheKind = 'reference' | 'output';
 type ExpectedBytes = { sha256: string; byteLength: number; expiresAt: string };
 
 const CACHE_POLICY = {
-  reference: { ttlSeconds: REFERENCE_CACHE_TTL_SECONDS, maxBytes: 5 * 1024 * 1024 },
+  reference: { ttlSeconds: REFERENCE_CACHE_TTL_SECONDS, maxBytes: IMAGE_REFERENCE_MAX_BYTES },
   output: { ttlSeconds: OUTPUT_CACHE_TTL_SECONDS, maxBytes: 25 * 1024 * 1024 },
 } as const;
 

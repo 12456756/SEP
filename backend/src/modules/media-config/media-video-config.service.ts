@@ -16,6 +16,7 @@ import {
   VerifyMediaVideoProfileDtoSchema,
   UpdateMediaConnectionDto,
   isVideoDurationInRange,
+  VIDEO_REFERENCE_MAX_BYTES,
 } from 'shared';
 import fixture from '../../shared/fixtures/media-video-v1.json';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -54,7 +55,7 @@ export class MediaVideoConfigService {
   private realCapabilities(): MediaVideoProfile['capabilities'] {
     return { supportsTextToVideo: true, supportsImageToVideo: true, supportsAudio: true,
       durationsSeconds: [4], aspectRatios: ['16:9'], resolutions: ['720p'], frameRates: [24],
-      maxInputBytes: 10 * 1024 * 1024, maxReferenceCount: 1, outputFormats: ['video/mp4'],
+      maxInputBytes: VIDEO_REFERENCE_MAX_BYTES, maxReferenceCount: 1, outputFormats: ['video/mp4'],
       supportsTaskQuery: true, supportsCancel: false, resultRetentionSeconds: 86_400 };
   }
 
@@ -64,14 +65,14 @@ export class MediaVideoConfigService {
       && !c.supportsCancel && c.supportsTaskQuery && c.supportsAudio
       && c.durationsSeconds.every(value => value === 4) && c.aspectRatios.every(value => value === '16:9')
       && c.resolutions.every(value => value === '720p') && c.frameRates.every(value => value === 24)
-      && c.outputFormats.every(value => value === 'video/mp4') && c.maxInputBytes <= 10 * 1024 * 1024
+      && c.outputFormats.every(value => value === 'video/mp4') && c.maxInputBytes <= VIDEO_REFERENCE_MAX_BYTES
       && c.maxReferenceCount === 1 && c.resultRetentionSeconds === 86_400;
   }
 
   private v3Compatible(profile: MediaVideoProfile): boolean {
     const c = profile.capabilities;
     return profile.executionMode === 'async-query' && c.supportsTaskQuery
-      && c.maxInputBytes <= 10 * 1024 * 1024
+      && c.maxInputBytes <= VIDEO_REFERENCE_MAX_BYTES
       && c.outputFormats.every(format => ['video/mp4', 'video/webm'].includes(format));
   }
 

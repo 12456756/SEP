@@ -2,9 +2,8 @@ import {
   Body, Controller, Get, Header, Param, Post, Query, Res, UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { FileInterceptor } from '@nestjs/platform-express';
 import { SkipThrottle } from '@nestjs/throttler';
-import { memoryStorage } from 'multer';
+import { ImageUploadInterceptor } from '../../common/interceptors/image-upload.interceptor';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { ClientEmploymentGuard } from '../client/client-employment.guard';
@@ -51,12 +50,8 @@ export class MediaRealController {
   @ApiConsumes('multipart/form-data')
   @ApiBody({ schema: { type: 'object', required: ['file'], properties: { file: { type: 'string', format: 'binary' } } } })
   @ApiResponse({ status: 201, description: '真实参考图描述' })
-  @ApiResponse({ status: 413, description: '超过 5 MiB 文件大小限制' })
-  @UseInterceptors(FileInterceptor('file', {
-    storage: memoryStorage(),
-    // Busboy emits partsLimit when the threshold is reached, not exceeded.
-    limits: { fileSize: IMAGE_REFERENCE_MAX_BYTES + 1, files: 1, fields: 0, parts: 2 },
-  }))
+  @ApiResponse({ status: 413, description: '超过 16 MiB 文件大小限制' })
+  @UseInterceptors(ImageUploadInterceptor(IMAGE_REFERENCE_MAX_BYTES, '生图参考图片'))
   reference(@ClientEmployment() claims: ClientEmploymentClaims, @UploadedFile() file: Express.Multer.File, @Body() fields: unknown) {
     return this.media.uploadReference(claims, file, fields);
   }

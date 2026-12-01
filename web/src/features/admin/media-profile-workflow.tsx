@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { MediaImageSpecV3Schema, MediaVideoSpecV3Schema } from 'shared/media-spec.dto';
 import { MAX_MEDIA_REFERENCE_COUNT } from 'shared/media-reference.dto';
-import { IMAGE_REFERENCE_DEFAULT_COUNT, VIDEO_INPUT_MAX_COUNT, VIDEO_INPUT_MAX_BYTES, VIDEO_INPUT_MIME_TYPES } from 'shared/media-runtime-parameters';
+import { IMAGE_REFERENCE_DEFAULT_COUNT, VIDEO_INPUT_MAX_COUNT, VIDEO_INPUT_MAX_BYTES, VIDEO_INPUT_MIME_TYPES, VIDEO_REFERENCE_MAX_BYTES } from 'shared/media-runtime-parameters';
 import { CreateMediaProfileDtoSchema } from 'shared/media.dto';
 import { CreateMediaVideoProfileDtoSchema } from 'shared/media-video-config.dto';
 import { MediaVideoDurationRangeSchema } from 'shared/media-video.dto';
@@ -124,7 +124,7 @@ export function MediaProfileWorkflow({ kind, model, profile }: Props) {
           durationsSeconds: [...new Set([durationRange.minimum, durationRange.maximum])],
           aspectRatios: splitValues(draft.aspectRatios), resolutions: splitValues(draft.resolutions),
           frameRates: splitValues(draft.frameRates).map(Number), outputFormats: splitValues(draft.outputFormats) as ('video/mp4' | 'video/webm')[],
-          maxInputBytes: profile?.kind === 'video' ? profile.capabilities.maxInputBytes : 10 * 1024 * 1024,
+          maxInputBytes: VIDEO_REFERENCE_MAX_BYTES,
           maxReferenceCount: operations.includes('image-to-video') ? Number(draft.maxReferenceCount) : 0,
           supportsTaskQuery: true as const, supportsCancel: profile?.kind === 'video' ? profile.capabilities.supportsCancel : false,
           resultRetentionSeconds: profile?.kind === 'video' ? profile.capabilities.resultRetentionSeconds : 86400 };

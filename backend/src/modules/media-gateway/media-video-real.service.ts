@@ -89,7 +89,7 @@ export class MediaVideoRealService {
     const profiles = await this.profiles(claims, 3);
     if (!profiles.profiles.some((profile: any) => profile.operations.includes('image-to-video') && profile.adapter.available && profile.adapter.referenceSupport.maxCount >= 1)) fail(403, 'MEDIA_FORBIDDEN', '无图生视频授权');
     if (fields && Object.keys(fields as object).length) fail(400, 'INVALID_REFERENCE', '参考上传不接受额外字段');
-    if (!file || !Buffer.isBuffer(file.buffer) || file.size !== file.buffer.length || file.size > VIDEO_REFERENCE_MAX_BYTES) fail(400, 'INVALID_REFERENCE', '需要不超过 10MiB 的 JPEG、PNG 或 WebP 参考图');
+    if (!file || !Buffer.isBuffer(file.buffer) || file.size !== file.buffer.length || file.size > VIDEO_REFERENCE_MAX_BYTES) fail(400, 'INVALID_REFERENCE', '需要不超过 16 MiB 的 JPEG、PNG 或 WebP 参考图');
     const { mimeType, width, height } = await inspectReferenceImage(file.buffer, VIDEO_REFERENCE_MAX_BYTES, file.mimetype);
     if (!profiles.profiles.some((profile: any) => profile.operations.includes('image-to-video') && profile.adapter.referenceSupport.maxInputBytes >= file.size)) fail(400, 'INVALID_REFERENCE', '参考图超过 Profile 输入限制');
     const expiresAt = new Date(Date.now() + REFERENCE_TTL).toISOString();

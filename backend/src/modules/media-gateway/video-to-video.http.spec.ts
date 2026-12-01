@@ -262,7 +262,14 @@ describe('reference video real HTTP chain (fake compute, real streaming and file
     c.maxVideoReferenceBytes = mp4.length;
     try {
       await upload().expect(201);
-      await upload(Buffer.concat([mp4, Buffer.from([0])])).expect(413);
+      const callsBefore = upstream.mock.calls.length;
+      const response = await upload(Buffer.concat([mp4, Buffer.from([0])])).expect(413);
+      const message = `单个参考视频不能超过 ${mp4.length / (1024 * 1024)} MiB（${mp4.length} 字节）`;
+      expect(response.body).toMatchObject({
+        statusCode: 413, code: 'VIDEO_REFERENCE_TOO_LARGE', message, maxBytes: mp4.length, limitScope: 'file',
+        error: { code: 'VIDEO_REFERENCE_TOO_LARGE', message, maxBytes: mp4.length, limitScope: 'file', param: 'file' },
+      });
+      expect(upstream.mock.calls).toHaveLength(callsBefore);
     } finally { c.maxVideoReferenceBytes = limit; }
     expect(await readdir(join(directory, 'cache', 'incoming'))).toEqual([]);
   });

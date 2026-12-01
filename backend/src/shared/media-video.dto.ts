@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MAX_MEDIA_REFERENCE_COUNT, MediaReferenceCountSchema } from './media-reference.dto';
 import { MediaConfigVersionV3Schema, MediaProfileIdV3Schema, MediaSpecMetadataV3Schema, MediaVideoSpecV3Schema } from './media-spec.dto';
-import { VIDEO_INPUT_MAX_BYTES, VIDEO_INPUT_MAX_COUNT, VIDEO_INPUT_MIME_TYPES } from './media-runtime-parameters';
+import { VIDEO_INPUT_MAX_BYTES, VIDEO_INPUT_MAX_COUNT, VIDEO_INPUT_MIME_TYPES, VIDEO_REFERENCE_MAX_BYTES } from './media-runtime-parameters';
 
 const MediaVideoIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 const Sha256Schema = z.string().regex(/^[a-fA-F0-9]{64}$/);
@@ -271,7 +271,7 @@ export const MediaVideoGatewayReferenceSchema = z.object({
   referenceId: MediaVideoIdSchema,
   expiresAt: DateTimeSchema,
   mimeType: z.literal('image/png'),
-  byteLength: z.number().int().positive().max(10 * 1024 * 1024),
+  byteLength: z.number().int().positive().max(VIDEO_REFERENCE_MAX_BYTES),
   sha256: Sha256Schema,
   width: z.number().int().positive().max(4096),
   height: z.number().int().positive().max(4096),

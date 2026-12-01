@@ -5,8 +5,9 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { StorageService } from '../upload/storage/storage.service';
 import { validateUploadedFile } from '../upload/file-validator';
 import { EnterpriseContextService } from './enterprise-context.service';
+import { IMAGE_INPUT_MAX_BYTES } from 'shared';
 
-export const MAX_ENTERPRISE_LOGO_SIZE = 2 * 1024 * 1024;
+export const MAX_ENTERPRISE_LOGO_SIZE = IMAGE_INPUT_MAX_BYTES;
 const LOGO_PATH = '/api/enterprise/logos/';
 const LOGO_FILENAME = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.(png|jpg|jpeg|webp)$/;
 
@@ -25,13 +26,13 @@ export class EnterpriseLogoService {
     this.context.assertEnterpriseAdmin(ctx);
     if (!file?.buffer?.length) throw new BadRequestException('请选择企业头像图片');
     if (file.buffer.length > MAX_ENTERPRISE_LOGO_SIZE || file.size > MAX_ENTERPRISE_LOGO_SIZE) {
-      throw new PayloadTooLargeException('企业头像不能超过 2MB');
+      throw new PayloadTooLargeException('企业头像不能超过 16 MiB');
     }
     const extension = extname(file.originalname).toLowerCase();
     if (!['.png', '.jpg', '.jpeg', '.webp'].includes(extension)) {
       throw new BadRequestException('企业头像仅支持 PNG、JPEG、WebP 图片');
     }
-    const validated = validateUploadedFile({ ...file, size: file.buffer.length });
+    const validated = validateUploadedFile({ ...file, size: file.buffer.length }, MAX_ENTERPRISE_LOGO_SIZE);
     const filename = `${randomUUID()}.${validated.ext}`;
     const key = `enterprise-logos/${filename}`;
     const logo = `${LOGO_PATH}${filename}`;

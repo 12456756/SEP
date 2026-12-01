@@ -19,9 +19,10 @@ import {
 } from '@/features/auth/use-auth';
 import { ApiError } from '@/lib/api-client';
 import { LeaveEnterprisePanel } from '@/features/auth/leave-enterprise-panel';
+import { IMAGE_INPUT_MAX_BYTES } from 'shared/image-input-limits';
 
 /** 头像上传的本地预检，与后端 MAX_USER_AVATAR_SIZE 保持一致；真正的校验在后端。 */
-const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+const AVATAR_MAX_BYTES = IMAGE_INPUT_MAX_BYTES;
 const AVATAR_ACCEPT = 'image/png,image/jpeg,image/webp';
 
 const profileSchema = z.object({
@@ -74,7 +75,7 @@ export default function SettingsPage() {
       return;
     }
     if (!file.size || file.size > AVATAR_MAX_BYTES) {
-      setAvatarError('图片不能为空，且不能超过 2 MB');
+      setAvatarError('图片不能为空，且不能超过 16 MiB');
       return;
     }
     try {
@@ -149,7 +150,7 @@ export default function SettingsPage() {
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-fg-muted">支持 PNG、JPG、WebP，最大 2 MB</p>
+                <p className="text-xs text-fg-muted">支持 PNG、JPG、WebP，最大 16 MiB</p>
                 {avatarError && (
                   <p role="alert" className="text-sm text-danger">
                     {avatarError}

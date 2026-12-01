@@ -65,7 +65,7 @@ export function validateUploadedFile(file: {
   buffer: Buffer;
   size: number;
   mimetype?: string;
-}): ValidatedFile {
+}, maxBytes?: number): ValidatedFile {
   const safeName = sanitizeFilename(file.originalname || 'file');
   const ext = extname(safeName).replace(/^\./, '').toLowerCase();
 
@@ -87,7 +87,7 @@ export function validateUploadedFile(file: {
     throw new BadRequestException(`文件 "${safeName}" 为空`);
   }
 
-  const limit = MAX_SIZE_BY_KIND[allowed.kind];
+  const limit = maxBytes ?? MAX_SIZE_BY_KIND[allowed.kind];
   if (size > limit) {
     throw new PayloadTooLargeException(
       `文件 "${safeName}" 超过 ${Math.round(limit / 1024 / 1024)}MB 上限`,

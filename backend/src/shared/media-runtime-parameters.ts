@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { MAX_MEDIA_REFERENCE_COUNT } from './media-reference.dto';
+import { IMAGE_INPUT_MAX_BYTES } from './image-input-limits';
 
 export const IMAGE_ADAPTER_MAX_OUTPUTS = 4;
 export const IMAGE_REFERENCE_MAX_COUNT = MAX_MEDIA_REFERENCE_COUNT;
 export const IMAGE_REFERENCE_DEFAULT_COUNT = 4;
-export const IMAGE_REFERENCE_MAX_BYTES = 5 * 1024 * 1024;
-export const VIDEO_REFERENCE_MAX_BYTES = 10 * 1024 * 1024;
+export const IMAGE_REFERENCE_MAX_BYTES = IMAGE_INPUT_MAX_BYTES;
+export const VIDEO_REFERENCE_MAX_BYTES = IMAGE_INPUT_MAX_BYTES;
 export const VIDEO_INPUT_MAX_BYTES = 90 * 1024 * 1024;
 export const VIDEO_INPUT_REQUEST_MAX_BYTES = 92 * 1024 * 1024;
 export const VIDEO_INPUT_MAX_COUNT = 10;

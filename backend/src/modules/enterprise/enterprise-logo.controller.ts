@@ -1,7 +1,6 @@
 import { Controller, Get, Param, Post, Request, Response, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { FileInterceptor } from '@nestjs/platform-express';
-import { memoryStorage } from 'multer';
+import { ImageUploadInterceptor } from '../../common/interceptors/image-upload.interceptor';
 import type { Response as ExpressResponse } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { EnterpriseLogoService, MAX_ENTERPRISE_LOGO_SIZE } from './enterprise-logo.service';
@@ -20,8 +19,8 @@ export class EnterpriseLogoController {
   @ApiResponse({ status: 201, description: '返回不带过期签名的企业头像地址 { logo }' })
   @ApiResponse({ status: 400, description: '文件为空、类型不支持或文件头与扩展名不符' })
   @ApiResponse({ status: 403, description: '非本企业管理员' })
-  @ApiResponse({ status: 413, description: '图片超过 2MB' })
-  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_ENTERPRISE_LOGO_SIZE, files: 1, fields: 0 } }))
+  @ApiResponse({ status: 413, description: '图片超过 16 MiB' })
+  @UseInterceptors(ImageUploadInterceptor(MAX_ENTERPRISE_LOGO_SIZE, '企业 Logo'))
   upload(@Request() req: { user: { id: string } }, @UploadedFile() file?: Express.Multer.File) {
     return this.logos.upload(req.user.id, file);
   }

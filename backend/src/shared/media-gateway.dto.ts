@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MediaExecutionModeSchema, MediaOperationSchema } from './media.dto';
+import { IMAGE_INPUT_MAX_BYTES } from './image-input-limits';
 
 export const MediaGatewayIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 
@@ -58,7 +59,7 @@ export const MediaGatewayReferenceSchema = z.object({
   referenceId: MediaGatewayIdSchema,
   expiresAt: ExpiresAtSchema,
   mimeType: z.literal('image/png'),
-  byteLength: PositiveIntegerSchema.max(5 * 1024 * 1024),
+  byteLength: PositiveIntegerSchema.max(IMAGE_INPUT_MAX_BYTES),
   sha256: Sha256Schema,
   width: PositiveIntegerSchema.max(4096),
   height: PositiveIntegerSchema.max(4096),

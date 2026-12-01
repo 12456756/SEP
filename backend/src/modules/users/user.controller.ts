@@ -14,8 +14,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiConsumes, ApiBody } from '@nestjs/swagger';
-import { FileInterceptor } from '@nestjs/platform-express';
-import { memoryStorage } from 'multer';
+import { ImageUploadInterceptor } from '../../common/interceptors/image-upload.interceptor';
 import type { Response as ExpressResponse } from 'express';
 import { UserService, MAX_USER_AVATAR_SIZE } from './user.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -65,8 +64,8 @@ export class UserController {
   @ApiBody({ schema: { type: 'object', required: ['file'], properties: { file: { type: 'string', format: 'binary' } } } })
   @ApiResponse({ status: 201, description: '返回不带过期签名的头像地址 { avatar }' })
   @ApiResponse({ status: 400, description: '文件为空、类型不支持或文件头与扩展名不符' })
-  @ApiResponse({ status: 413, description: '头像超过 2MB' })
-  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_USER_AVATAR_SIZE, files: 1, fields: 0 } }))
+  @ApiResponse({ status: 413, description: '头像超过 16 MiB' })
+  @UseInterceptors(ImageUploadInterceptor(MAX_USER_AVATAR_SIZE, '个人头像'))
   uploadAvatar(@Request() req: any, @UploadedFile() file?: Express.Multer.File) {
     return this.userService.uploadAvatar(req.user.id, file);
   }

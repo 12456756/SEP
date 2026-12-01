@@ -23,6 +23,16 @@ export function videoUploadError(status: number, code: string, message: string, 
     ...(cause === undefined ? {} : { details: exceptionDetails(cause) }) }, ...(status === 429 ? { retryAfterSeconds: 1 } : {}) }, status);
 }
 
+function videoUploadSizeException(maxBytes: number, limitScope: 'file' | 'request', cause?: unknown) {
+  const label = limitScope === 'file' ? '单个参考视频' : '参考视频上传请求总大小';
+  const message = `${label}不能超过 ${maxBytes / (1024 * 1024)} MiB（${maxBytes} 字节）`;
+  const details = { code: 'VIDEO_REFERENCE_TOO_LARGE', message, maxBytes, limitScope };
+  return new HttpException({ ...details, error: {
+    ...details, origin: 'sep', source: 'platform', stage: 'receive', param: limitScope === 'file' ? 'file' : null,
+    ...(cause === undefined ? {} : { details: exceptionDetails(cause) }),
+  } }, 413);
+}
+
 @Injectable()
 export class VideoReferenceUploadService {
   private readonly logger = new Logger(VideoReferenceUploadService.name);
@@ -79,7 +89,7 @@ export class VideoReferenceUploadService {
   async receive(req: Request, res: Response, directory: string, maxBytes: number, signal: AbortSignal): Promise<InspectedVideoReference> {
     const rawLength = req.headers['content-length'];
     if (rawLength !== undefined && (!/^\d+$/.test(rawLength) || Number(rawLength) > VIDEO_INPUT_REQUEST_MAX_BYTES)) {
-      videoUploadError(413, 'VIDEO_REFERENCE_TOO_LARGE', '参考视频请求不能超过 92 MiB', 'receive');
+      throw videoUploadSizeException(VIDEO_INPUT_REQUEST_MAX_BYTES, 'request');
     }
     if (!req.is('multipart/form-data')) videoUploadError(415, 'INVALID_VIDEO_REFERENCE_UPLOAD', '请使用 multipart/form-data 的 file 字段上传视频', 'receive');
     const path = join(directory, 'input');
@@ -92,7 +102,7 @@ export class VideoReferenceUploadService {
       _handleFile: (_request, file, callback) => {
         const measure = new Transform({ transform(chunk: Buffer, _encoding, next) {
           byteLength += chunk.length;
-          if (byteLength > maxBytes) { next(new HttpException({ error: { code: 'VIDEO_REFERENCE_TOO_LARGE', message: '参考视频超过 Profile 单文件上限', origin: 'sep', stage: 'receive' } }, 413)); return; }
+          if (byteLength > maxBytes) { next(videoUploadSizeException(maxBytes, 'file')); return; }
           sha.update(chunk); next(null, chunk);
         } });
         writing = pipeline(file.stream, measure, createWriteStream(path, { flags: 'wx', mode: 0o600 }), { signal: receiveSignal });
@@ -106,7 +116,7 @@ export class VideoReferenceUploadService {
     const limiter = new Transform({ transform(chunk: Buffer, _encoding, next) {
       total += chunk.length;
       if (total > VIDEO_INPUT_REQUEST_MAX_BYTES) {
-        next(new HttpException({ error: { code: 'VIDEO_REFERENCE_TOO_LARGE', message: '参考视频请求不能超过 92 MiB', origin: 'sep', stage: 'receive' } }, 413)); return;
+        next(videoUploadSizeException(VIDEO_INPUT_REQUEST_MAX_BYTES, 'request')); return;
       }
       next(null, chunk);
     } });
@@ -134,8 +144,8 @@ export class VideoReferenceUploadService {
     } catch (error) {
       receiving.abort(); await writing?.catch(() => {});
       if (error instanceof HttpException) throw error;
-      if (error instanceof multer.MulterError) videoUploadError(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400,
-        error.code === 'LIMIT_FILE_SIZE' ? 'VIDEO_REFERENCE_TOO_LARGE' : 'INVALID_VIDEO_REFERENCE_UPLOAD', error.message, 'receive', error);
+      if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') throw videoUploadSizeException(maxBytes, 'file', error);
+      if (error instanceof multer.MulterError) videoUploadError(400, 'INVALID_VIDEO_REFERENCE_UPLOAD', error.message, 'receive', error);
       videoUploadError(signal.aborted ? 408 : 503, signal.aborted ? 'VIDEO_REFERENCE_UPLOAD_TIMEOUT' : 'MEDIA_STORAGE_UNAVAILABLE',
         signal.aborted ? '参考视频上传已中断或超时' : '参考视频接收失败', 'receive', error);
     }

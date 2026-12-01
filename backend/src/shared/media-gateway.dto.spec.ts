@@ -293,7 +293,8 @@ describe('mock media gateway response schemas', () => {
     expect(MediaGatewayReferenceSchema.safeParse({
       ...reference, byteLength: 5 * 1024 * 1024, width: 4096, height: 4096,
     }).success).toBe(true);
-    for (const change of [{ byteLength: 5 * 1024 * 1024 + 1 }, { width: 4097 }, { height: 4097 }]) {
+    expect(MediaGatewayReferenceSchema.safeParse({ ...reference, byteLength: 16 * 1024 * 1024 }).success).toBe(true);
+    for (const change of [{ byteLength: 16 * 1024 * 1024 + 1 }, { width: 4097 }, { height: 4097 }]) {
       expect(MediaGatewayReferenceSchema.safeParse({ ...reference, ...change }).success).toBe(false);
     }
   });

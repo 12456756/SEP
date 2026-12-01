@@ -11,7 +11,7 @@ import { MediaRealGuard } from './media-real.guard';
 import { MediaRealService } from './media-real.service';
 
 const root = '/api/gateway/v1/media/real';
-const maxReferenceBytes = 5 * 1024 * 1024;
+const maxReferenceBytes = 16 * 1024 * 1024;
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQ2FIBAAJEAU2Vdyv6AAAAAElFTkSuQmCC', 'base64');
 const digest = createHash('sha256').update(png).digest('hex');
 const claims: ClientEmploymentClaims = {
@@ -203,7 +203,12 @@ describe('media real controller/guard HTTP contracts', () => {
     expect(media.uploadReference.mock.calls[0][1].size).toBe(maxReferenceBytes);
     media.uploadReference.mockClear();
     for (const size of [maxReferenceBytes + 1, maxReferenceBytes + 2]) {
-      await post('/references').attach('file', Buffer.alloc(size), { filename: 'limit.png', contentType: 'image/png' }).expect(413);
+      const response = await post('/references').attach('file', Buffer.alloc(size), { filename: 'limit.png', contentType: 'image/png' }).expect(413);
+      expect(response.body).toMatchObject({
+        message: '生图参考图片不能超过 16 MiB（单张原始文件大小）',
+        code: 'FILE_TOO_LARGE', field: 'file', maxBytes: maxReferenceBytes,
+        error: { code: 'FILE_TOO_LARGE', message: '生图参考图片不能超过 16 MiB（单张原始文件大小）', param: 'file', maxBytes: maxReferenceBytes },
+      });
     }
     expect(media.uploadReference).not.toHaveBeenCalled();
   });

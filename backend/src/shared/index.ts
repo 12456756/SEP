@@ -3,6 +3,8 @@ import { ExpectedEmployeeAmountSchema } from './employee-discount.dto';
 export * from './employee-discount.dto';
 import { SkillContentSchema } from './skill-content-schema';
 import { CnyAmountSchema } from './cny-amount';
+import { ChatCompletionImageUrlSchema } from './chat-completion-image';
+export * from './image-input-limits';
 export { CnyAmountSchema } from './cny-amount';
 export { RefundDepositDtoSchema } from './refund-deposit.dto';
 export type { RefundDepositDto } from './refund-deposit.dto';
@@ -1702,21 +1704,6 @@ export type ClientRefreshDto = z.infer<typeof ClientRefreshDtoSchema>;
 
 const ChatCompletionFunctionNameSchema = z.string().min(1).max(64).regex(/^[a-zA-Z0-9_-]+$/);
 const ChatCompletionTextSchema = z.string().max(1024 * 1024);
-const ChatCompletionImageUrlSchema = z.string().max(4 * 1024 * 1024).superRefine((value, ctx) => {
-  if (value.startsWith('data:')) {
-    const match = /^data:(image\/(?:png|jpeg|gif|webp));base64,((?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?)$/i.exec(value);
-    if (!match || match[2].length === 0) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: '图片 data URL 必须是受支持 MIME 类型的有效 Base64 数据' });
-    }
-    return;
-  }
-  try {
-    const url = new URL(value);
-    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error();
-  } catch {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message: '图片 URL 必须使用 HTTP 或 HTTPS' });
-  }
-});
 const ChatCompletionContentPartSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text'), text: ChatCompletionTextSchema }).strict(),
   z.object({

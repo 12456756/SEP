@@ -60,6 +60,13 @@ describe('EnterpriseLogoService', () => {
     expect(storage.put).toHaveBeenCalledWith(expect.objectContaining({ mime: 'image/png', key: `enterprise-logos/${result.logo.split('/').pop()}` }));
   });
 
+  it('accepts a 16 MiB enterprise logo through the shared file validator', async () => {
+    const bytes = Buffer.alloc(16 * 1024 * 1024);
+    image().buffer.copy(bytes);
+    await expect(service.upload('admin', image('logo.png', bytes))).resolves.toHaveProperty('logo');
+    expect(storage.put).toHaveBeenCalledWith(expect.objectContaining({ buffer: bytes }));
+  });
+
   it.each(['MEMBER', 'DEPT_MANAGER'])('rejects %s before storing any bytes', async (role) => {
     context.resolve.mockResolvedValue({ enterpriseId: 'ent-own', role });
     await expect(service.upload('member', image())).rejects.toBeInstanceOf(ForbiddenException);
