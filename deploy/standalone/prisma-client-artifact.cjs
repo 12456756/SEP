@@ -4,11 +4,23 @@ const fs = require('node:fs');
 const { createRequire } = require('node:module');
 const path = require('node:path');
 
-function resolveClient(root) {
+function resolveClient(root, allowMissing = false) {
   const projectRequire = createRequire(path.resolve(root, 'package.json'));
   const entry = projectRequire.resolve('@prisma/client');
   // pnpm resolves .prisma relative to the real package, inside its virtual store.
-  const generated = path.dirname(createRequire(entry).resolve('.prisma/client/default'));
+  let generated;
+  try {
+    generated = path.dirname(createRequire(entry).resolve('.prisma/client/default'));
+  } catch (error) {
+    if (!allowMissing || error.code !== 'MODULE_NOT_FOUND') throw error;
+    // pnpm deploy may omit generated files; create the package's standard location.
+    const modules = fs.realpathSync(path.resolve(path.dirname(entry), '../..'));
+    const relative = path.relative(fs.realpathSync(root), modules);
+    assert.ok(relative && !relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative),
+      'The production package must be inside the production bundle');
+    generated = path.join(modules, '.prisma/client');
+    fs.mkdirSync(generated, { recursive: true });
+  }
   return { projectRequire, generated };
 }
 
@@ -22,7 +34,7 @@ function manifestPath(root) {
 
 function sync(sourceRoot, targetRoot) {
   const source = resolveClient(sourceRoot);
-  const target = resolveClient(targetRoot);
+  const target = resolveClient(targetRoot, true);
   const relative = path.relative(fs.realpathSync(targetRoot), fs.realpathSync(target.generated));
   assert.ok(relative && !relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative),
     'The production generated client must be inside the production bundle');

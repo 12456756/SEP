@@ -91,6 +91,31 @@ test('rejects stale generated files even when the source schema is current', () 
   assert.match(checked.stderr, /runtime generated Prisma Client is stale/);
 });
 
+test('installs generated files omitted from a pnpm production deployment', () => {
+  const { source, bundle } = fixture();
+  fs.rmSync(generatedDirectory(bundle), { recursive: true });
+  const copied = run('sync', source, bundle);
+  assert.equal(copied.status, 0, copied.stderr);
+  const checked = run('check', bundle);
+  assert.equal(checked.status, 0, checked.stderr);
+  assert.match(checked.stdout, /verified: 2 models/);
+});
+
+test('installs missing generated files inside the pnpm virtual store', () => {
+  const { source, bundle } = fixture();
+  fs.rmSync(generatedDirectory(bundle), { recursive: true });
+  const entry = path.join(bundle, 'node_modules/@prisma/client');
+  const virtual = path.join(bundle, 'node_modules/.pnpm/prisma-client/node_modules/@prisma/client');
+  fs.mkdirSync(path.dirname(virtual), { recursive: true });
+  fs.renameSync(entry, virtual);
+  fs.symlinkSync(virtual, entry, process.platform === 'win32' ? 'junction' : 'dir');
+  const copied = run('sync', source, bundle);
+  assert.equal(copied.status, 0, copied.stderr);
+  assert.equal(fs.existsSync(path.resolve(virtual, '../../.prisma/client/default.js')), true);
+  const checked = run('check', bundle);
+  assert.equal(checked.status, 0, checked.stderr);
+});
+
 test('rejects field drift even when all model names and the generated schema are present', () => {
   const { source, bundle } = fixture();
   assert.equal(run('sync', source, bundle).status, 0);
