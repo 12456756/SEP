@@ -134,7 +134,12 @@ describe('reference video real HTTP chain (fake compute, real streaming and file
         expect((init.body as FormData).getAll('file')).toHaveLength(1);
         const bytes = Buffer.from(await file.arrayBuffer()); uploaded.set(file.type, bytes);
         return json({ reference_id: `vref_${(++nextReference).toString(16).padStart(32, '0')}`, content_type: file.type, size_bytes: bytes.length,
-          expires_at: new Date(Date.now() + 7 * 86_400_000 - 1000).toISOString() }, 201);
+          expires_at: new Date(Date.now() + 7 * 86_400_000 - 1000).toISOString(),
+          schema_version: 2, request_id: 'compute-upload', operation: 'upload', receipt_operation: 'upload',
+          submission_status: 'not_applicable', task_id: null, status: null, is_final: null,
+          status_observed_at: null, status_source: null, error: null, operation_error: null, task_error: null,
+          submission_retry: null, submission_error: null,
+          billing: { status: 'not_charged', actual_cost_usd: '0', error: null } }, 201);
       }
       if (url.endsWith('/sub2api/videos/pricing')) {
         const dimensions = JSON.parse(init.body as string);
@@ -272,6 +277,22 @@ describe('reference video real HTTP chain (fake compute, real streaming and file
       expect(upstream.mock.calls).toHaveLength(callsBefore);
     } finally { c.maxVideoReferenceBytes = limit; }
     expect(await readdir(join(directory, 'cache', 'incoming'))).toEqual([]);
+  });
+
+  it.each(['video/mp4', 'video/quicktime'])('accepts additional upload receipt fields for %s without imposing their schema', async mimeType => {
+    const bytes = mimeType === 'video/mp4' ? mp4 : mov;
+    const expiresAt = new Date(Date.now() + 86_400_000).toISOString();
+    nextUpload = { status: 201, body: { reference_id: vref, content_type: mimeType, size_bytes: bytes.length, expires_at: expiresAt,
+      schema_version: 2, request_id: 'compute-upload', operation: 'upload', task_id: null, status: null,
+      billing: { status: 'not_charged', actual_cost_usd: '0', provider_extension: { version: 3 } },
+      future_receipt_field: { values: ['new', false, null] } } };
+    const response = await upload(bytes, mimeType).expect(201);
+    expect(response.body).toMatchObject({ kind: 'video', mimeType, byteLength: bytes.length, expiresAt });
+    expect(response.body).not.toHaveProperty('billing');
+    expect(response.body).not.toHaveProperty('future_receipt_field');
+    const saved = await store.findVideoReference(scope, response.body.referenceId);
+    expect(saved.upstreamReferenceId).toBe(vref);
+    expect(saved.value.expiresAt).toBe(expiresAt);
   });
 
   it('preserves compute rejection details and distinguishes an invalid 201 receipt as SEP validation', async () => {

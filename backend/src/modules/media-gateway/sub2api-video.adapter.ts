@@ -251,7 +251,7 @@ export class Sub2apiVideoAdapter {
     const parsed = z.object({
       reference_id: z.string().regex(/^vref_[a-f0-9]{32}$/), content_type: z.enum(VIDEO_INPUT_MIME_TYPES),
       size_bytes: z.number().int().positive().max(VIDEO_INPUT_MAX_BYTES), expires_at: z.string().datetime({ offset: true }),
-    }).strict().safeParse(result.value);
+    }).strip().safeParse(result.value);
     if (result.status !== 201 || !parsed.success || parsed.data.content_type !== file.mimeType
       || parsed.data.size_bytes !== file.byteLength || Date.parse(parsed.data.expires_at) <= Date.now()
       || Date.parse(parsed.data.expires_at) > Date.now() + 7 * 86_400_000 + 5000) {
