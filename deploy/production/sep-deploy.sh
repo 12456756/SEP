@@ -481,7 +481,7 @@ target_web() {
 container_state() {
   local container=$1 state names
   case "$container" in sep-backend|sep-web|sep-blue-backend|sep-blue-web|sep-green-backend|sep-green-web) ;;
-    *) return 1 ;;
+    *) [[ "$container" =~ ^sep-app-[a-f0-9]{12}(-[a-f0-9]{12})?-(backend|web)$ ]] || return 1 ;;
   esac
   if state=$(docker inspect --format='{{.State.Status}}' "$container" 2>/dev/null); then
     printf '%s\n' "$state"
@@ -517,7 +517,9 @@ assert_target_inactive() {
 # Only read lifecycle fields, never inspect or print container credentials.
 gateway_snapshot() {
   local backend=$1
-  case "$backend" in sep-backend|sep-blue-backend|sep-green-backend) ;; *) return 1 ;; esac
+  case "$backend" in sep-backend|sep-blue-backend|sep-green-backend) ;;
+    *) [[ "$backend" =~ ^sep-app-[a-f0-9]{12}(-[a-f0-9]{12})?-backend$ ]] || return 1 ;;
+  esac
   docker exec --user node "$backend" node -e '
     const timer = setTimeout(() => process.exit(1), 6000);
     fetch("http://127.0.0.1:3001/health", {signal: AbortSignal.timeout(5000)})

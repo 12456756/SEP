@@ -106,6 +106,61 @@ source "$ROOT_DIR/deploy/production/sep-deploy.sh"
 [[ "$(target_color sep-green-web)" == green ]]
 [[ "$(target_backend sep-green-web)" == sep-green-backend ]]
 
+# Exercise the real lifecycle helpers with the names used by repeated releases.
+(
+  docker() {
+    printf '%s\n' "$*" >> "$MOCK_DOCKER_CALLS"
+    if [[ "$1" == inspect ]]; then
+      if [[ "$*" == *RestartPolicy* ]]; then echo unless-stopped; else cat "$TMP_DIR/lifecycle-state"; fi
+    elif [[ "$1" == kill ]]; then
+      echo exited > "$TMP_DIR/lifecycle-state"
+    elif [[ "$1" == exec ]]; then
+      if [[ "$*" == *'liveness failed'* ]]; then
+        local draining state
+        draining=$(cat "$TMP_DIR/lifecycle-draining")
+        state=ready
+        [[ "$draining" == 0 ]] || state=draining
+        printf 'abcdef12-3456-7890-abcd-123456789012 %s %s 0 1000 1000 2000\n' "$state" "$draining"
+      elif [[ "$*" == *writeFileSync* ]]; then
+        echo 1 > "$TMP_DIR/lifecycle-draining"
+      elif [[ "$*" == *unlinkSync* ]]; then
+        echo 0 > "$TMP_DIR/lifecycle-draining"
+      fi
+    fi
+  }
+  for tag in abcdef123456 abcdef123456-123456abcdef; do
+    backend="sep-app-$tag-backend"
+    web="sep-app-$tag-web"
+    printf '%s\n' running > "$TMP_DIR/lifecycle-state"
+    printf '%s\n' 0 > "$TMP_DIR/lifecycle-draining"
+    [[ "$(container_state "$backend")" == running ]]
+    [[ "$(container_state "$web")" == running ]]
+    drain_gateway "$backend"
+    [[ "$(cat "$TMP_DIR/lifecycle-draining")" == 1 ]]
+    resume_gateway "$backend"
+    [[ "$(cat "$TMP_DIR/lifecycle-draining")" == 0 ]]
+    for container in "$backend" "$web"; do
+      printf '%s\n' running > "$TMP_DIR/lifecycle-state"
+      signal_and_wait_stopped "$container"
+      [[ "$(container_state "$container")" == exited ]]
+      restore_restart_policy "$container"
+      [[ ! -f "$STATE_DIR/$container.restart-policy" ]]
+    done
+  done
+  for invalid in 'longdao-backend' 'sep-app-not-a-tag-backend' 'sep-app-abcdef123456-123456abcdef-backend-extra' 'sep-app-abcdef123456;id-backend'; do
+    before=$(wc -l < "$MOCK_DOCKER_CALLS")
+    if container_state "$invalid" || gateway_snapshot "$invalid"; then
+      printf '%s\n' 'expected invalid lifecycle target to be rejected' >&2
+      exit 1
+    fi
+    [[ "$(wc -l < "$MOCK_DOCKER_CALLS")" == "$before" ]]
+  done
+  if gateway_snapshot sep-app-abcdef123456-web; then
+    printf '%s\n' 'expected web container to be rejected as a gateway' >&2
+    exit 1
+  fi
+)
+
 prune_build_cache
 grep -Fxq 'builder prune --all --force --filter until=48h --keep-storage 20GB' "$MOCK_DOCKER_CALLS"
 cache_calls_before=$(wc -l < "$MOCK_DOCKER_CALLS")
