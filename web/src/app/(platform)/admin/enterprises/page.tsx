@@ -1,7 +1,7 @@
 'use client';
 
 import { Building2, ChevronLeft, ChevronRight, ExternalLink, Lock, Search, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -21,6 +21,11 @@ export default function EnterprisesPage() {
   const [suspended, setSuspended] = useState<'all' | 'true' | 'false'>('all');
   const [deletionTarget, setDeletionTarget] = useState<{ id: string; name: string } | null>(null);
   const [discountTarget, setDiscountTarget] = useState<EnterpriseListItem | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
   const pageSize = 20;
   const filter = { keyword: keyword.trim() || undefined, suspended: suspended === 'all' ? undefined : suspended === 'true' };
   const { data, isLoading, isFetching, isError, error } = useAdminEnterpriseList(page, pageSize, filter);
@@ -142,9 +147,9 @@ export default function EnterprisesPage() {
                         </div>
                         {ent.employeeDiscount && (
                           <p className="mt-1 text-center text-xs text-fg-muted">
-                            {ent.employeeDiscount.percent / 10} 折 · {Date.parse(ent.employeeDiscount.endsAt) <= Date.now()
+                            {ent.employeeDiscount.percent === 0 ? '免费' : `${ent.employeeDiscount.percent / 10} 折`} · {Date.parse(ent.employeeDiscount.endsAt) <= now
                               ? '已到期'
-                              : Date.parse(ent.employeeDiscount.startsAt) > Date.now()
+                              : Date.parse(ent.employeeDiscount.startsAt) > now
                                 ? `${new Date(ent.employeeDiscount.startsAt).toLocaleString('zh-CN')} 生效`
                                 : `${new Date(ent.employeeDiscount.endsAt).toLocaleString('zh-CN')} 到期`}
                           </p>

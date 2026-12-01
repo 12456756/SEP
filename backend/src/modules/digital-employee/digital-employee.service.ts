@@ -148,15 +148,11 @@ export class DigitalEmployeeService {
     const rule = enterpriseId ? await readEmployeeDiscount(this.prisma, enterpriseId) : null;
     if (!rule || !employees.length) return { enterpriseId, discount: rule, employees };
 
-    const existing = await this.prisma.subscription.findMany({
-      where: { enterpriseId, employeeId: { in: employees.map(employee => employee.id) } },
-      select: { employeeId: true },
-    });
-    const subscribed = new Set(existing.map(subscription => subscription.employeeId));
+    // Market display ignores subscription history; purchase eligibility is checked separately.
     const now = new Date();
     return { enterpriseId, discount: rule, employees: employees.map(employee => {
       if (!employee.annualPriceCNY) return employee;
-      const price = employeePrice(employee.annualPriceCNY, 12, rule, now, subscribed.has(employee.id));
+      const price = employeePrice(employee.annualPriceCNY, 12, rule, now, false);
       if (!price.discount) return employee;
       return { ...employee, annualPriceCNY: price.unitPrice, originalAnnualPriceCNY: employee.annualPriceCNY,
         employeeDiscountPercent: price.discount.percent };

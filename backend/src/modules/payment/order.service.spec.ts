@@ -5,6 +5,10 @@ import { SubscriptionFulfillmentService } from "../subscription-fulfillment/subs
 import { EmployeeBundleService } from "../employee-bundle/employee-bundle.service";
 import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
 import { Decimal } from "@prisma/client/runtime/library";
+import { PaymentService } from './payment.service';
+import { WalletService } from '../wallet/wallet.service';
+import { CartService } from '../cart/cart.service';
+import { DigitalEmployeeService } from '../digital-employee/digital-employee.service';
 
 describe("OrderService", () => {
   let service: OrderService;
@@ -89,6 +93,23 @@ describe("OrderService", () => {
   });
 
   describe("createFromCart", () => {
+    it('stores a final zero price for a free discount while retaining the listed price and expiry', async () => {
+      const rule = { employeeDiscountPercent: 0, employeeDiscountStartsAt: new Date(Date.now() - 60_000),
+        employeeDiscountEndsAt: new Date(Date.now() + 60_000) };
+      prisma.enterprise.findUnique.mockResolvedValue(rule);
+      prisma.cartItem.findMany.mockResolvedValue([{
+        employeeId: 'emp-1', periodMonths: 12,
+        employee: { name: 'Employee', status: 'APPROVED', annualPriceCNY: new Decimal(1000) },
+      }]);
+      await service.createFromCart('ent-1', 'user-1', undefined, 0);
+      const { data } = prisma.order.create.mock.calls[0][0];
+      expect(data.totalAmount.toFixed(2)).toBe('0.00');
+      expect(data.employeePriceExpiresAt).toEqual(rule.employeeDiscountEndsAt);
+      expect(data.items.create[0]).toMatchObject({ employeeDiscountPercent: 0 });
+      expect(data.items.create[0].originalAnnualPriceCNY.toFixed(2)).toBe('1000.00');
+      expect(data.items.create[0].purchaseAmountCNY.toFixed(2)).toBe('0.00');
+    });
+
     it('freezes the discounted line amount and rejects checkout when the discount expires', async () => {
       const rule = {
         employeeDiscountPercent: 80,
@@ -318,6 +339,19 @@ describe("OrderService", () => {
       status: "APPROVED",
     };
 
+    it('creates a zero-total direct order for an eligible free discount', async () => {
+      prisma.enterprise.findUnique.mockResolvedValue({ employeeDiscountPercent: 0,
+        employeeDiscountStartsAt: new Date(Date.now() - 60_000), employeeDiscountEndsAt: new Date(Date.now() + 60_000) });
+      prisma.digitalEmployee.findUnique.mockResolvedValue(approvedEmployee);
+      prisma.subscription.findUnique.mockResolvedValue(null);
+      await service.createDirect('ent-1', 'user-1', { employeeId: 'emp-1', periodMonths: 12, expectedAmountCNY: 0 });
+      const { data } = prisma.order.create.mock.calls[0][0];
+      expect(data.totalAmount.toNumber()).toBe(0);
+      expect(data.items.create[0].employeeDiscountPercent).toBe(0);
+      expect(data.items.create[0].purchaseAmountCNY.toNumber()).toBe(0);
+      expect(data.items.create[0].originalAnnualPriceCNY.toNumber()).toBe(5000);
+    });
+
     it('allows an explicitly zero-priced employee and keeps a zero order snapshot', async () => {
       prisma.digitalEmployee.findUnique.mockResolvedValue({ ...approvedEmployee, annualPriceCNY: new Decimal(0) });
       prisma.subscription.findUnique.mockResolvedValue(null);
@@ -392,6 +426,88 @@ describe("OrderService", () => {
           periodMonths: 12,
         }),
       ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('discounted purchase amounts across services', () => {
+    const cases = [
+      { route: 'direct', percent: 80, listed: 1000, months: 12, expected: 800 },
+      { route: 'direct', percent: 10, listed: 1000, months: 12, expected: 100 },
+      { route: 'direct', percent: 0, listed: 1000, months: 12, expected: 0 },
+      { route: 'cart', percent: 85, listed: 99.99, months: 3, expected: 21.25 },
+      { route: 'cart', percent: 80, listed: 1000, months: 12, expected: 800 },
+      { route: 'cart', percent: 0, listed: 1000, months: 12, expected: 0 },
+    ];
+
+    async function prepare(input: typeof cases[number]) {
+      const employee = { id: 'emp-1', name: 'Employee', status: 'APPROVED', version: '1',
+        annualPriceCNY: new Decimal(input.listed), includedComputeCNY: new Decimal(0) };
+      prisma.enterprise.findUnique.mockResolvedValue({ employeeDiscountPercent: input.percent,
+        employeeDiscountStartsAt: new Date(Date.now() - 60_000), employeeDiscountEndsAt: new Date(Date.now() + 60_000) });
+      prisma.digitalEmployee.findUnique.mockResolvedValue(employee);
+      prisma.subscription.findUnique.mockResolvedValue(null);
+      prisma.cartItem.findMany.mockResolvedValue([{ employeeId: employee.id, employee, periodMonths: input.months }]);
+      prisma.cartItem.deleteMany.mockResolvedValue({ count: 1 });
+      prisma.order.create.mockImplementation(({ data }) => ({ ...data, id: 'discount-order',
+        items: data.items.create.map((item: object) => ({ ...item, id: 'discount-item', employee })) }));
+      const market = await DigitalEmployeeService.prototype.withEnterprisePrices.call({ prisma }, 'ent-1', [employee]);
+      const cart = await new CartService(prisma, new SubscriptionFulfillmentService(prisma, creditService)).getCart('ent-1');
+      const expected = input.route === 'cart' ? cart.totalAmount : market.employees[0].annualPriceCNY.toNumber();
+      const order = input.route === 'cart'
+        ? await service.createFromCart('ent-1', 'user-1', undefined, expected)
+        : await service.createDirect('ent-1', 'user-1', { employeeId: employee.id, periodMonths: input.months, expectedAmountCNY: expected });
+      prisma.order.findUnique.mockImplementation(async () => order);
+      prisma.order.update.mockImplementation(async ({ data }) => Object.assign(order, data));
+      return { order, market, cart };
+    }
+
+    it.each(cases)('charges the exact discounted amount through $route: $percent% of $listed for $months months', async input => {
+      const { order, market, cart } = await prepare(input);
+      let balance = new Decimal(2000);
+      prisma.enterpriseWallet = {
+        findUnique: jest.fn(async () => ({ id: 'wallet-1', balance, computeReservedCNY: new Decimal(0), version: 1 })),
+        updateMany: jest.fn(async ({ data }) => { balance = data.balance; return { count: 1 }; }),
+      };
+      prisma.walletTransaction = { create: jest.fn(async ({ data }) => ({ ...data, id: 'wallet-transaction' })) };
+      const wallet = new WalletService(prisma);
+      const payment = new PaymentService(prisma, {} as never, service, {} as never, {} as never, wallet, {} as never);
+      expect(order.totalAmount.toNumber()).toBe(input.expected);
+      expect(order.items[0].purchaseAmountCNY.toNumber()).toBe(input.expected);
+      expect(market.employees[0].employeeDiscountPercent).toBe(input.percent);
+      expect(cart.totalAmount).toBe(input.expected);
+      // Payment must use the frozen order, even if the listed employee price changes later.
+      prisma.digitalEmployee.findUnique.mockResolvedValue({ ...order.items[0].employee, annualPriceCNY: new Decimal(3000) });
+      const result = await payment.payOrderWithBalance(order.id, 'ent-1');
+      expect(result.status).toBe('PAID');
+      expect(balance.toNumber()).toBe(2000 - input.expected);
+      expect(prisma.subscription.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ purchaseAmountCNY: input.expected }),
+      }));
+      if (input.expected === 0) {
+        expect(prisma.walletTransaction.create).not.toHaveBeenCalled();
+        expect(prisma.enterpriseWallet.updateMany).not.toHaveBeenCalled();
+      } else {
+        expect(prisma.walletTransaction.create).toHaveBeenCalledTimes(1);
+        const { data } = prisma.walletTransaction.create.mock.calls[0][0];
+        expect(data.amount.toNumber()).toBe(-input.expected);
+        expect(data.balanceBefore.toNumber()).toBe(2000);
+        expect(data.balanceAfter.toNumber()).toBe(2000 - input.expected);
+        expect(data.relatedId).toBe(order.id);
+      }
+      await expect(payment.payOrderWithBalance(order.id, 'ent-1')).rejects.toThrow('无法支付');
+      expect(balance.toNumber()).toBe(2000 - input.expected);
+      expect(prisma.walletTransaction.create).toHaveBeenCalledTimes(input.expected === 0 ? 0 : 1);
+    });
+
+    it('sends the discounted order amount to Alipay rather than the original annual price', async () => {
+      const { order } = await prepare(cases[0]);
+      const alipay = { pagePayment: jest.fn().mockResolvedValue('mock-payment-form') };
+      const payment = new PaymentService(prisma, { get: () => 'https://sep.example' } as never,
+        service, alipay as never, {} as never, {} as never, {} as never);
+      jest.spyOn(payment, 'initializeAlipay').mockResolvedValue(undefined);
+      await payment.createAlipayPayment(order.id);
+      expect(alipay.pagePayment).toHaveBeenCalledWith(expect.objectContaining({ totalAmount: '800' }));
+      expect(prisma.subscription.create).not.toHaveBeenCalled();
     });
   });
 

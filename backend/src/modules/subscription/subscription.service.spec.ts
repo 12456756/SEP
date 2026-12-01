@@ -219,6 +219,22 @@ describe('SubscriptionService', () => {
   });
 
   describe('业务规则', () => {
+    it('opens a paid employee for free under an active enterprise discount without debiting a wallet', async () => {
+      prisma.enterprise.findUnique.mockResolvedValue({ employeeDiscountPercent: 0,
+        employeeDiscountStartsAt: new Date(Date.now() - 60_000), employeeDiscountEndsAt: new Date(Date.now() + 60_000) });
+      prisma.digitalEmployee.findUnique.mockResolvedValue({
+        id: 'emp-1', status: 'APPROVED', name: 'Paid Employee', version: '1.0.0', annualPriceCNY: new Decimal(1000),
+      });
+      prisma.subscription.findUnique.mockResolvedValue(null);
+      await svc.subscribe('user-acme-boss', { employeeId: 'emp-1', expectedAmountCNY: 0 } as never);
+      expect(walletSvc.consume).not.toHaveBeenCalled();
+      expect(prisma.subscription.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ purchaseAmountCNY: 0, status: 'ACTIVE' }),
+      }));
+      expect(prisma.employeeGrant.create).toHaveBeenCalled();
+      expect(prisma.subscription.update).toHaveBeenCalledWith({ where: { id: 'sub-new' }, data: { walletTransactionId: null } });
+    });
+
     it('creates a free subscription and admin grant without a wallet transaction', async () => {
       prisma.digitalEmployee.findUnique.mockResolvedValue({
         id: 'emp-1', status: 'APPROVED', name: 'Free Employee', version: '1.0.0', annualPriceCNY: new Decimal(0),

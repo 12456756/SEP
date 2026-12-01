@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const EMPLOYEE_DISCOUNT_OPTIONS = Array.from({ length: 19 }, (_, index) => 5 * (index + 1));
+export const EMPLOYEE_DISCOUNT_OPTIONS = Array.from({ length: 20 }, (_, index) => 5 * index);
 export const EmployeeDiscountSchema = z.object({
   percent: z.number().int().refine(value => EMPLOYEE_DISCOUNT_OPTIONS.includes(value), '请选择列表中的折扣'),
   startsAt: z.string().datetime({ offset: true }),

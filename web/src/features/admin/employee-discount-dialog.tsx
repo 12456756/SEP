@@ -60,7 +60,7 @@ export function EmployeeDiscountDialog({ enterprise, onClose }: {
       <DialogContent className="w-[calc(100%_-_2rem)] max-w-md">
         <DialogHeader>
           <DialogTitle>设置员工折扣</DialogTitle>
-          <DialogDescription>{enterprise.name}</DialogDescription>
+          <DialogDescription>{enterprise.name}：仅适用于企业从未订阅过的员工，续订或重新订阅按原价。</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={event => { event.preventDefault(); submit(); }}>
           <div className="space-y-1">
@@ -69,7 +69,7 @@ export function EmployeeDiscountDialog({ enterprise, onClose }: {
               <SelectTrigger id="employee-discount-percent"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {[...EMPLOYEE_DISCOUNT_OPTIONS].reverse().map(value => (
-                  <SelectItem key={value} value={String(value)}>{value / 10} 折</SelectItem>
+                  <SelectItem key={value} value={String(value)}>{value === 0 ? '免费' : `${value / 10} 折`}</SelectItem>
                 ))}
               </SelectContent>
             </Select>

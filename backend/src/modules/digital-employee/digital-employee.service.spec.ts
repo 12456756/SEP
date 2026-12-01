@@ -79,13 +79,12 @@ const prismaMock = {
 describe('DigitalEmployeeService', () => {
   let service: DigitalEmployeeService;
 
-  it('keeps discount prices private and excludes previously subscribed and free employees', async () => {
+  it.each([80, 0])('shows %s%% enterprise prices regardless of subscription history without changing public prices', async percent => {
     prismaMock.enterprise.findUnique.mockResolvedValueOnce({
-      employeeDiscountPercent: 80,
+      employeeDiscountPercent: percent,
       employeeDiscountStartsAt: new Date(Date.now() - 60_000),
       employeeDiscountEndsAt: new Date(Date.now() + 60_000),
     }).mockResolvedValueOnce(null);
-    prismaMock.subscription.findMany.mockResolvedValueOnce([{ employeeId: 'previous' }]);
     const employees = [
       { id: 'new', annualPriceCNY: new Decimal(1000) },
       { id: 'previous', annualPriceCNY: new Decimal(1000) },
@@ -95,13 +94,12 @@ describe('DigitalEmployeeService', () => {
     const discounted = await service.withEnterprisePrices('enterprise-a', employees);
     const other = await service.withEnterprisePrices('enterprise-b', employees);
 
-    expect(discounted.employees.map(employee => employee.annualPriceCNY?.toNumber())).toEqual([800, 1000, 0]);
-    expect(discounted.employees[0]).toMatchObject({ originalAnnualPriceCNY: new Decimal(1000), employeeDiscountPercent: 80 });
+    expect(discounted.employees.map(employee => employee.annualPriceCNY?.toNumber())).toEqual([1000 * percent / 100, 1000 * percent / 100, 0]);
+    expect(discounted.employees[0]).toMatchObject({ originalAnnualPriceCNY: new Decimal(1000), employeeDiscountPercent: percent });
+    expect(discounted.employees[1]).toMatchObject({ originalAnnualPriceCNY: new Decimal(1000), employeeDiscountPercent: percent });
     expect(other.employees).toEqual(employees);
     expect(employees[0].annualPriceCNY.toNumber()).toBe(1000);
-    expect(prismaMock.subscription.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { enterpriseId: 'enterprise-a', employeeId: { in: ['new', 'previous', 'free'] } },
-    }));
+    expect(prismaMock.subscription.findMany).not.toHaveBeenCalled();
   });
 
   beforeEach(async () => {

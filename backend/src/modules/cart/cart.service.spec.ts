@@ -50,9 +50,9 @@ describe('CartService', () => {
   });
 
   describe('getCart', () => {
-    it('applies the enterprise discount to the amount payable and preserves the original annual price', async () => {
+    it.each([[85, 84.99, 21.25], [0, 0, 0]])('applies a %s%% enterprise discount and preserves the original annual price', async (percent, unitPrice, subtotal) => {
       prisma.enterprise.findUnique.mockResolvedValue({
-        employeeDiscountPercent: 85,
+        employeeDiscountPercent: percent,
         employeeDiscountStartsAt: new Date(Date.now() - 1_000),
         employeeDiscountEndsAt: new Date(Date.now() + 60_000),
       });
@@ -61,8 +61,8 @@ describe('CartService', () => {
         employee: { id: 'emp-1', annualPriceCNY: new Decimal('99.99') },
       }]);
       const cart = await service.getCart('ent-1');
-      expect(cart.items[0]).toMatchObject({ unitPrice: 84.99, originalAnnualPriceCNY: 99.99, subtotal: 21.25 });
-      expect(cart.totalAmount).toBe(21.25);
+      expect(cart.items[0]).toMatchObject({ unitPrice, originalAnnualPriceCNY: 99.99, subtotal, employeeDiscountPercent: percent });
+      expect(cart.totalAmount).toBe(subtotal);
     });
     it('应返回空购物车', async () => {
       prisma.cartItem.findMany.mockResolvedValue([]);

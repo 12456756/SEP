@@ -13,6 +13,13 @@ function parseBody(method: keyof AdminController, body: unknown) {
 }
 
 describe('AdminController shared form contracts', () => {
+  it('preserves an explicit free subscription discount through the request validation', () => {
+    const discount = { percent: 0, startsAt: '2026-12-01T00:00:00Z', endsAt: '2026-12-31T00:00:00Z' };
+    expect(parseBody('updateEmployeeDiscount', { discount })).toEqual({ discount });
+    expect(parseBody('updateEmployeeDiscount', { discount: null })).toEqual({ discount: null });
+    expect(() => parseBody('updateEmployeeDiscount', { discount: { ...discount, percent: -5 } })).toThrow(BadRequestException);
+  });
+
   it.each(['createEmployee', 'updateEmployee'] as const)('%s accepts optional and platform avatar paths with short descriptions', (method) => {
     for (const avatar of [undefined, '', '   ', '/assets/employees/silicon/frontend-engineer.webp', 'https://example.com/avatar.webp']) {
       const parsed = parseBody(method, { name: '测试员工', description: '短描述', avatar, includedComputeCNY: null });

@@ -26,11 +26,12 @@ export function employeePrice(original: Decimal, months: number, rule: Awaited<R
   now: Date, hasSubscription: boolean) {
   const discount = !hasSubscription && original.gt(0) && rule &&
     Date.parse(rule.startsAt) <= now.getTime() && now.getTime() < Date.parse(rule.endsAt) ? rule : null;
+  const minimum = discount?.percent === 0 ? '0' : '0.01';
   const unitPrice = discount
-    ? Decimal.max('0.01', original.mul(discount.percent).div(100).toDecimalPlaces(2))
+    ? Decimal.max(minimum, original.mul(discount.percent).div(100).toDecimalPlaces(2))
     : original;
   const subtotal = unitPrice.mul(months).div(12).toDecimalPlaces(2);
-  const amount = discount ? Decimal.max('0.01', subtotal) : subtotal;
+  const amount = discount ? Decimal.max(minimum, subtotal) : subtotal;
   return { unitPrice, amount, discount };
 }
 
