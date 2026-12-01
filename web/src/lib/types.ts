@@ -429,6 +429,8 @@ export interface ConversationDetail extends ConversationSession {
  * 全部内容，不对访客公开。需要这些字段的地方（管理端）用 DigitalEmployee。
  */
 export interface MarketEmployee {
+  originalAnnualPriceCNY?: number | string;
+  employeeDiscountPercent?: number;
   id: string;
   name: string;
   description: string;

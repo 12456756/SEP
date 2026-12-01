@@ -39,10 +39,11 @@ export class OrderController {
   @ApiOperation({ summary: "从购物车创建订单" })
   @ApiResponse({ status: 201, description: "订单创建成功" })
   @ApiResponse({ status: 400, description: "购物车为空或包含未审核员工" })
+  @ApiResponse({ status: 409, description: "员工价格变化，需要重新确认" })
   async createFromCart(
     @Request() req,
     @Body(new ZodValidationPipe(CreateOrderFromCartDtoSchema))
-    body: { itemIds?: string[] },
+    body: { itemIds?: string[]; expectedAmountCNY?: number },
   ) {
     const ctx = await this.enterpriseContext.resolve(req.user.id);
     this.enterpriseContext.assertEnterpriseAdmin(ctx);
@@ -51,6 +52,7 @@ export class OrderController {
       ctx.enterpriseId,
       req.user.id,
       body.itemIds,
+      body.expectedAmountCNY,
     );
   }
 
@@ -58,10 +60,11 @@ export class OrderController {
   @ApiOperation({ summary: "从员工市场直接创建订阅订单（不经过购物车）" })
   @ApiResponse({ status: 201, description: "订单创建成功" })
   @ApiResponse({ status: 400, description: "员工未审核通过或企业已订阅" })
+  @ApiResponse({ status: 409, description: "员工价格变化，需要重新确认" })
   async createDirect(
     @Request() req,
     @Body(new ZodValidationPipe(CreateDirectOrderDtoSchema))
-    body: { employeeId: string; periodMonths: number },
+    body: { employeeId: string; periodMonths: number; expectedAmountCNY?: number },
   ) {
     const ctx = await this.enterpriseContext.resolve(req.user.id);
     this.enterpriseContext.assertEnterpriseAdmin(ctx);

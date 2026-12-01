@@ -11,6 +11,7 @@ import { Decimal } from "@prisma/client/runtime/library";
 import { assertActiveEnterpriseInTx, assertActiveUserInTx } from '../../common/enterprise-write-lock';
 import { SubscriptionFulfillmentService } from "../subscription-fulfillment/subscription-fulfillment.service";
 import { EmployeeBundleService } from "../employee-bundle/employee-bundle.service";
+import { assertEmployeeAmount, employeePrice, employeePriceExpiry, previouslySubscribed, readEmployeeDiscount } from '../subscription-fulfillment/employee-discount';
 
 type FulfillmentOrder = Prisma.OrderGetPayload<{
   include: { items: { include: { employee: true } } };
@@ -34,6 +35,7 @@ export class OrderService {
     enterpriseId: string,
     createdBy: string,
     itemIds?: string[],
+    expectedAmountCNY?: number,
   ) {
     // 1. 获取购物车内容
     const where: any = { enterpriseId };
@@ -75,37 +77,40 @@ export class OrderService {
 
     // 4. 计算总金额，并把赠送算力的**生效值**固化成订单快照。
     //    快照的意义在于：运营事后改员工配置或系统默认值，都不该改变已成交订单。
-    let totalAmount = new Decimal(0);
-    const orderItems = await Promise.all(
-      cartItems.map(async (cartItem) => {
-        const unitPrice = cartItem.employee.annualPriceCNY;
-        if (unitPrice == null || !unitPrice.isFinite() || unitPrice.lessThan(0)) {
+    const gifts = await Promise.all(cartItems.map(item =>
+      this.fulfillment.resolveGiftCNY(item.employee.includedComputeCNY, item.employee.annualPriceCNY),
+    ));
+
+    const order = await this.prisma.$transaction(async (tx) => {
+      await assertActiveUserInTx(tx, createdBy);
+      await assertActiveEnterpriseInTx(tx, enterpriseId);
+      const rule = await readEmployeeDiscount(tx, enterpriseId);
+      const prior = await previouslySubscribed(tx, enterpriseId, cartItems.map(item => item.employeeId), rule);
+      const now = new Date();
+      let totalAmount = new Decimal(0);
+      const discounts: Array<{ endsAt: string }> = [];
+      const orderItems = cartItems.map((cartItem, index) => {
+        const original = cartItem.employee.annualPriceCNY;
+        if (original == null || !original.isFinite() || original.lessThan(0)) {
           throw new BadRequestException(`员工「${cartItem.employee.name}」未设置有效价格，无法订阅`);
         }
-        const periodFactor = new Decimal(cartItem.periodMonths).div(12);
-        const subtotal = unitPrice.mul(periodFactor);
-        totalAmount = totalAmount.add(subtotal);
+        const { unitPrice, amount, discount } = employeePrice(original, cartItem.periodMonths, rule, now, prior.has(cartItem.employeeId));
+        totalAmount = totalAmount.add(amount);
+        if (discount) discounts.push(discount);
 
         return {
           employeeId: cartItem.employeeId,
           employeeName: cartItem.employee.name,
           unitPrice,
+          originalAnnualPriceCNY: original,
+          employeeDiscountPercent: discount?.percent,
+          purchaseAmountCNY: amount,
           periodMonths: cartItem.periodMonths,
           quantity: 1,
-          includedComputeCNY: new Decimal(
-            await this.fulfillment.resolveGiftCNY(
-              cartItem.employee.includedComputeCNY,
-              cartItem.employee.annualPriceCNY,
-            ),
-          ),
+          includedComputeCNY: new Decimal(gifts[index]),
         };
-      }),
-    );
-
-    // 5. 创建订单
-    const order = await this.prisma.$transaction(async (tx) => {
-      await assertActiveUserInTx(tx, createdBy);
-      await assertActiveEnterpriseInTx(tx, enterpriseId);
+      });
+      assertEmployeeAmount(totalAmount, expectedAmountCNY, discounts.length > 0);
       return tx.order.create({
       data: {
         orderNo,
@@ -113,6 +118,7 @@ export class OrderService {
         createdBy,
         status: "PENDING",
         totalAmount,
+        employeePriceExpiresAt: employeePriceExpiry(now, discounts),
         items: {
           create: orderItems,
         },
@@ -135,7 +141,7 @@ export class OrderService {
     });
 
     this.logger.log(
-      `订单 ${orderNo} 已创建，企业 ${enterpriseId}，金额 ${totalAmount} 元`,
+      `订单 ${orderNo} 已创建，企业 ${enterpriseId}，金额 ${order.totalAmount} 元`,
     );
 
     return order;
@@ -145,7 +151,7 @@ export class OrderService {
   async createDirect(
     enterpriseId: string,
     createdBy: string,
-    input: { employeeId: string; periodMonths: number },
+    input: { employeeId: string; periodMonths: number; expectedAmountCNY?: number },
   ) {
     const employee = await this.prisma.digitalEmployee.findUnique({
       where: { id: input.employeeId },
@@ -178,11 +184,10 @@ export class OrderService {
       throw new BadRequestException("已订阅该硅基员工，无法重复下单");
     }
 
-    const unitPrice = employee.annualPriceCNY;
-    if (unitPrice == null || !unitPrice.isFinite() || unitPrice.lessThan(0)) {
+    const original = employee.annualPriceCNY;
+    if (original == null || !original.isFinite() || original.lessThan(0)) {
       throw new BadRequestException("员工未设置有效价格，无法订阅");
     }
-    const totalAmount = unitPrice.mul(new Decimal(input.periodMonths).div(12));
     const orderNo = this.generateOrderNo();
     const includedComputeCNY = new Decimal(
       await this.fulfillment.resolveGiftCNY(
@@ -194,6 +199,11 @@ export class OrderService {
     return this.prisma.$transaction(async (tx) => {
       await assertActiveUserInTx(tx, createdBy);
       await assertActiveEnterpriseInTx(tx, enterpriseId);
+      const rule = await readEmployeeDiscount(tx, enterpriseId);
+      const prior = await previouslySubscribed(tx, enterpriseId, [input.employeeId], rule);
+      const now = new Date();
+      const { unitPrice, amount: totalAmount, discount } = employeePrice(original, input.periodMonths, rule, now, prior.has(input.employeeId));
+      assertEmployeeAmount(totalAmount, input.expectedAmountCNY, Boolean(discount));
       return tx.order.create({
       data: {
         orderNo,
@@ -201,12 +211,16 @@ export class OrderService {
         createdBy,
         status: "PENDING",
         totalAmount,
+        employeePriceExpiresAt: employeePriceExpiry(now, discount ? [discount] : []),
         items: {
           create: [
             {
               employeeId: employee.id,
               employeeName: employee.name,
               unitPrice,
+              originalAnnualPriceCNY: original,
+              employeeDiscountPercent: discount?.percent,
+              purchaseAmountCNY: totalAmount,
               periodMonths: input.periodMonths,
               quantity: 1,
               includedComputeCNY,

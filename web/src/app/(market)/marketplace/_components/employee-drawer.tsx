@@ -1,5 +1,7 @@
 'use client';
 
+import { EmployeeDiscountLabel } from '@/features/employee/employee-discount-label';
+
 import { useEffect } from 'react';
 import { X, Check, Wrench, Package, BarChart3 } from 'lucide-react';
 import Link from 'next/link';
@@ -273,6 +275,7 @@ function DrawerContent({
             <span className="text-xl font-bold text-gtext-primary">
               ¥{Number(emp.annualPriceCNY).toLocaleString()}
               <span className="text-[13px] font-normal text-gtext-muted">/年</span>
+              <span className="block"><EmployeeDiscountLabel original={emp.originalAnnualPriceCNY} percent={emp.employeeDiscountPercent} /></span>
             </span>
           ) : (
             <span className="text-base font-semibold text-emerald-400">免费</span>

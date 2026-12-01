@@ -91,6 +91,11 @@ export function SubscriptionRequestModal({
                 {emp.position}
                 {emp.industry ? ` · ${emp.industry}` : ''}
               </p>
+              {'annualPriceCNY' in emp && emp.annualPriceCNY != null && (
+                <p className="mt-1 text-sm font-medium text-gtext-primary">
+                  员工订阅价 {Number(emp.annualPriceCNY) === 0 ? '免费' : `¥${Number(emp.annualPriceCNY).toLocaleString('zh-CN')} / 年`}
+                </p>
+              )}
             </div>
           </div>
         </div>

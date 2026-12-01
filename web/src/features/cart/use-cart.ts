@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { authAccessor } from '@/lib/auth-store';
+import { authAccessor, useAuthStore } from '@/lib/auth-store';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -9,6 +9,8 @@ export interface CartItem {
   employeeName: string;
   employeeAvatar: string | null;
   unitPrice: number;
+  originalAnnualPriceCNY?: number;
+  employeeDiscountPercent?: number;
   periodMonths: number;
   subtotal: number;
   includedComputeCNY: number;
@@ -111,9 +113,12 @@ async function clearCart(): Promise<{ message: string; deletedCount: number }> {
 // ── Hooks ──────────────────────────────────────────────────────────────────
 
 export function useCart() {
+  const userId = useAuthStore(state => state.user?.id);
+  const enterpriseId = useAuthStore(state => state.enterprise?.id);
   return useQuery({
-    queryKey: ['cart'],
+    queryKey: ['cart', userId, enterpriseId],
     queryFn: fetchCart,
+    refetchInterval: 60_000,
     staleTime: 30_000,
   });
 }

@@ -29,6 +29,7 @@ describe('SubscriptionService', () => {
 
   beforeEach(() => {
     prisma = {
+      enterprise: { findUnique: jest.fn().mockResolvedValue(null) },
       $queryRaw: jest.fn().mockResolvedValue([{ status: 'ACTIVE' }]),
       digitalEmployee: { findUnique: jest.fn() },
       subscription: {
@@ -152,7 +153,7 @@ describe('SubscriptionService', () => {
         status: 'APPROVED',
         name: 'Test Employee',
         version: '1.0.0',
-        annualPriceCNY: { toNumber: () => 5000 },
+        annualPriceCNY: new Decimal(5000),
       });
       prisma.subscription.findUnique.mockResolvedValue(null);
       walletSvc.consume.mockResolvedValue({ id: 'tx-1' });
@@ -173,7 +174,7 @@ describe('SubscriptionService', () => {
         status: 'APPROVED',
         name: 'Test Employee',
         version: '1.0.0',
-        annualPriceCNY: { toNumber: () => 5000 },
+        annualPriceCNY: new Decimal(5000),
       });
       prisma.subscription.findUnique.mockResolvedValue(null);
       walletSvc.consume.mockResolvedValue({ id: 'tx-1' });
@@ -206,7 +207,7 @@ describe('SubscriptionService', () => {
         status: 'APPROVED',
         name: 'Test Employee',
         version: '1.0.0',
-        annualPriceCNY: { toNumber: () => 5000 },
+        annualPriceCNY: new Decimal(5000),
       });
       prisma.subscription.findUnique.mockResolvedValue(null);
       walletSvc.consume.mockResolvedValue({ id: 'tx-1' });
@@ -303,7 +304,7 @@ describe('SubscriptionService', () => {
         status: 'APPROVED',
         name: 'Test Employee',
         version: '1.0.0',
-        annualPriceCNY: { toNumber: () => 5000 },
+        annualPriceCNY: new Decimal(5000),
         includedComputeCNY: new Decimal(800),
       });
       prisma.subscription.findUnique.mockResolvedValue(null);
@@ -333,7 +334,7 @@ describe('SubscriptionService', () => {
         status: 'APPROVED',
         name: 'Test Employee',
         version: '1.0.0',
-        annualPriceCNY: { toNumber: () => 5000 },
+        annualPriceCNY: new Decimal(5000),
       });
       prisma.subscription.findUnique.mockResolvedValue(null);
 
@@ -350,7 +351,7 @@ describe('SubscriptionService', () => {
         status: 'APPROVED',
         name: 'Test Employee',
         version: '1.0.0',
-        annualPriceCNY: { toNumber: () => 5000 },
+        annualPriceCNY: new Decimal(5000),
       });
       prisma.subscription.findUnique.mockResolvedValue(null);
 
@@ -370,7 +371,7 @@ describe('SubscriptionService', () => {
         status: 'APPROVED',
         name: 'Test Employee',
         version: '3.0.0',
-        annualPriceCNY: { toNumber: () => 5000 },
+        annualPriceCNY: new Decimal(5000),
       });
       prisma.subscription.findUnique.mockResolvedValue({
         id: 'sub-old',
@@ -723,7 +724,7 @@ describe('SubscriptionService', () => {
       prisma.subscription.findUnique.mockResolvedValue(activeSub);
       prisma.digitalEmployee.findUnique.mockResolvedValue({
         name: '客服小美',
-        annualPriceCNY: { toNumber: () => 5000 },
+        annualPriceCNY: new Decimal(5000),
       });
 
       const result = await svc.terminate('sub-1', 'user-acme-boss');
@@ -752,7 +753,7 @@ describe('SubscriptionService', () => {
       });
       prisma.digitalEmployee.findUnique.mockResolvedValue({
         name: '客服小美',
-        annualPriceCNY: { toNumber: () => 5000 },
+        annualPriceCNY: new Decimal(5000),
       });
 
       await svc.terminate('sub-1', 'user-acme-boss');

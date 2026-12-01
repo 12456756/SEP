@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { EmployeeDiscountLabel } from "@/features/employee/employee-discount-label";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ShoppingCart,
@@ -28,7 +29,7 @@ type PaymentMethod = "balance" | "alipay";
 export default function CheckoutPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { data: cart, isLoading: cartLoading } = useCart();
+  const { data: cart, isLoading: cartLoading, refetch: refetchCart } = useCart();
   const createOrder = useCreateOrder();
   const createPayment = useCreateAlipayPayment();
   const payWithBalance = usePayOrderWithBalance();
@@ -39,7 +40,7 @@ export default function CheckoutPage() {
   // 获取选中的商品ID列表
   const selectedItemIds = searchParams.get("items")?.split(",").filter(Boolean);
   const checkoutItems = cart?.items.filter((item) => !selectedItemIds?.length || selectedItemIds.includes(item.id)) ?? [];
-  const totalAmount = checkoutItems.reduce((sum, item) => sum + item.subtotal, 0);
+  const totalAmount = checkoutItems.reduce((cents, item) => cents + Math.round(item.subtotal * 100), 0) / 100;
   const totalIncludedCompute = checkoutItems.reduce((sum, item) => sum + item.includedComputeCNY, 0);
   const isFree = checkoutItems.length > 0 && totalAmount === 0;
 
@@ -58,11 +59,10 @@ export default function CheckoutPage() {
 
     try {
       // 1. 创建订单（传递选中的商品ID）
-      const orderResult = await createOrder.mutateAsync(
-        selectedItemIds && selectedItemIds.length > 0
-          ? { itemIds: selectedItemIds }
-          : undefined,
-      );
+      const orderResult = await createOrder.mutateAsync({
+        itemIds: selectedItemIds,
+        expectedAmountCNY: totalAmount,
+      });
       toast.success(`订单创建成功：${orderResult.orderNo}`);
 
       if (orderResult.totalAmount === 0 || paymentMethod === "balance") {
@@ -77,6 +77,7 @@ export default function CheckoutPage() {
       }
     } catch (err) {
       toast.error((err as Error).message);
+      void refetchCart?.();
       setIsProcessing(false);
     }
   };
@@ -147,6 +148,7 @@ export default function CheckoutPage() {
                     {/* 收敛后一员工一雇佣关系，没有数量维度 */}
                     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gtext-secondary">
                       <span>¥{item.unitPrice.toLocaleString()} / 年</span>
+                      <EmployeeDiscountLabel original={item.originalAnnualPriceCNY} percent={item.employeeDiscountPercent} />
                       <span>×</span>
                       <span>{item.periodMonths} 个月</span>
                     </div>

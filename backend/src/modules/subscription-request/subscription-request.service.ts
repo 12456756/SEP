@@ -15,6 +15,7 @@ import {
 import { EnterpriseContextService } from '../enterprise/enterprise-context.service';
 import { SubscriptionService } from '../subscription/subscription.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { assertActiveEnterpriseInTx, assertActiveUserInTx } from '../../common/enterprise-write-lock';
 
 @Injectable()
 export class SubscriptionRequestService {
@@ -215,7 +216,15 @@ export class SubscriptionRequestService {
     }
 
     // 事务：创建/激活订阅 + 创建授权 + 更新申请状态
-    return await this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
+      await assertActiveUserInTx(tx, reviewerUserId);
+      await assertActiveEnterpriseInTx(tx, ctx.enterpriseId);
+      // Claim the pending request inside the same transaction as purchase and grant.
+      const claimed = await tx.subscriptionRequest.updateMany({
+        where: { id: requestId, enterpriseId: ctx.enterpriseId, status: RequestStatus.PENDING, requesterId: request.requester!.id },
+        data: { status: RequestStatus.APPROVED },
+      });
+      if (!claimed.count) throw new ConflictException('申请状态已变化，请刷新后重试');
       // 1. 检查是否已有订阅
       let subscription = await tx.subscription.findUnique({
         where: {
@@ -228,11 +237,15 @@ export class SubscriptionRequestService {
 
       // 2. 创建或激活订阅（通过 SubscriptionService，包含扣款逻辑）
       if (!subscription || subscription.status !== 'ACTIVE') {
+        if (request.kind === SubscriptionRequestKind.GRANT) {
+          throw new ConflictException('该员工订阅已失效，请重新发起订阅申请');
+        }
         // 使用 SubscriptionService.subscribe 创建/激活订阅（会自动扣款）
         subscription = await this.subscriptionService.subscribe(reviewerUserId, {
           employeeId: request.employeeId,
           config: null,
-        });
+          expectedAmountCNY: dto.expectedAmountCNY,
+        }, tx);
       }
 
       // 3. 为申请人创建授权
@@ -265,27 +278,29 @@ export class SubscriptionRequestService {
         },
       });
 
-      // 通知申请人（事务外，失败不影响审批结果）
-      if (request.requester?.userId) {
-        const isGrant = request.kind === SubscriptionRequestKind.GRANT;
-        await this.notifications
-          .create({
-            userId: request.requester.userId,
-            type: 'SUBSCRIPTION_REQUEST_APPROVED',
-            title: isGrant ? '使用申请已通过' : '订阅申请已通过',
-            message: isGrant
-              ? `您申请使用「${request.employee.name}」已通过审批，现在可以使用了`
-              : `您申请订阅「${request.employee.name}」已通过审批，现在可以使用了`,
-            relatedType: 'SUBSCRIPTION',
-            relatedId: subscription.id,
-          })
-          .catch(() => {
-            // 通知失败不影响审批流程
-          });
-      }
-
       return { request: updatedRequest, subscription, grant };
     });
+
+    // 通知在事务提交后发送。
+    if (request.requester.userId) {
+      const isGrant = request.kind === SubscriptionRequestKind.GRANT;
+      await this.notifications
+        .create({
+          userId: request.requester.userId,
+          type: 'SUBSCRIPTION_REQUEST_APPROVED',
+          title: isGrant ? '使用申请已通过' : '订阅申请已通过',
+          message: isGrant
+            ? `您申请使用「${request.employee.name}」已通过审批，现在可以使用了`
+            : `您申请订阅「${request.employee.name}」已通过审批，现在可以使用了`,
+          relatedType: 'SUBSCRIPTION',
+          relatedId: result.subscription.id,
+        })
+        .catch(() => {
+          // 通知失败不影响审批流程
+        });
+    }
+
+    return result;
   }
 
   /**
@@ -319,7 +334,7 @@ export class SubscriptionRequestService {
     }
 
     const updatedRequest = await this.prisma.subscriptionRequest.update({
-      where: { id: requestId },
+      where: { id: requestId, status: RequestStatus.PENDING },
       data: {
         status: RequestStatus.REJECTED,
         reviewerId: reviewerUserId,

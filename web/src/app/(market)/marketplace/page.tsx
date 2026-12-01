@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/lib/auth-store";
-import { useMarketEmployees } from "@/features/employee/use-employees";
+import { useEnterpriseMarketPrices, useMarketEmployees } from "@/features/employee/use-employees";
 import { useSubscriptions } from "@/features/subscription/use-subscriptions";
 import { useMyEmployees } from "@/features/enterprise/use-enterprise";
 import { useAddToCart } from "@/features/cart/use-cart";
@@ -117,12 +117,13 @@ export default function MarketplacePage() {
     return () => clearTimeout(t);
   }, [filters.search]);
 
-  const {
-    data: employees = [],
-    isLoading,
-    isError,
-    error,
-  } = useMarketEmployees(debouncedSearch);
+  const enterprisePrices = useEnterpriseMarketPrices(debouncedSearch.trim());
+  const publicEmployees = useMarketEmployees(debouncedSearch, !enterprisePrices.required);
+  const activePrices = enterprisePrices.required ? enterprisePrices : publicEmployees;
+  const { isLoading, isError, error } = activePrices;
+  const employees = enterprisePrices.required ? enterprisePrices.data?.employees ?? [] : publicEmployees.data ?? [];
+  const paymentEmployee = payingEmp ? employees.find(employee => employee.id === payingEmp.id) : undefined;
+  const requestEmployee = requestingEmp ? employees.find(employee => employee.id === requestingEmp.id) : undefined;
 
   // 订阅列表需登录 —— 访客不请求，否则每次都白跑一轮 401 + refresh
   const { data: subs = [] } = useSubscriptions({ enabled: loggedIn });
@@ -233,8 +234,8 @@ export default function MarketplacePage() {
 
   /** 支付确认后才真正调订阅接口。成功则切换到引导界面，失败留在弹窗里让用户重试。 */
   async function confirmPayment(paymentMethod: "balance" | "alipay") {
-    const emp = payingEmp;
-    if (!emp) return;
+    const emp = paymentEmployee;
+    if (!emp || emp.annualPriceCNY == null) return;
 
     if (paymentMethod === "alipay") {
       // 员工市场直接订阅：创建独立订单，不经过购物车
@@ -242,11 +243,13 @@ export default function MarketplacePage() {
         const order = await createDirectOrder.mutateAsync({
           employeeId: emp.id,
           periodMonths: 12,
+          expectedAmountCNY: Number(emp.annualPriceCNY),
         });
         const payment = await createPayment.mutateAsync(order.id);
         window.location.href = payment.paymentForm;
       } catch (error: any) {
         toast.error(error.message || "创建订单失败");
+        void activePrices.refetch();
       }
       return;
     }
@@ -256,11 +259,13 @@ export default function MarketplacePage() {
       const order = await createDirectOrder.mutateAsync({
         employeeId: emp.id,
         periodMonths: 12,
+        expectedAmountCNY: Number(emp.annualPriceCNY),
       });
       await payWithBalance.mutateAsync(order.id);
       setSubscribeSucceeded(true);
     } catch (error) {
       toast.error((error as Error).message || "订阅失败");
+      void activePrices.refetch();
     }
   }
 
@@ -274,7 +279,7 @@ export default function MarketplacePage() {
     reason: string;
     requestedDays?: number;
   }) {
-    const emp = requestingEmp;
+    const emp = requestEmployee;
     if (!emp) return;
     createRequest.mutate(
       { employeeId: emp.id, ...data },
@@ -487,10 +492,10 @@ export default function MarketplacePage() {
       />
 
       {/* ── 支付确认（仅管理员直接订阅） ─────────────────────────────── */}
-      {payingEmp && (
+      {paymentEmployee && (
         <PaymentModal
           open
-          emp={{ name: payingEmp.name, price: payingEmp.annualPriceCNY }}
+          emp={{ name: paymentEmployee.name, price: paymentEmployee.annualPriceCNY }}
           subscribing={
             payWithBalance.isPending ||
             createDirectOrder.isPending ||
@@ -504,8 +509,8 @@ export default function MarketplacePage() {
 
       {/* ── 申请订阅（普通成员） ─────────────────────────────────────── */}
       <SubscriptionRequestModal
-        open={Boolean(requestingEmp)}
-        emp={requestingEmp}
+        open={Boolean(requestEmployee)}
+        emp={requestEmployee ?? null}
         onClose={() => setRequestingEmp(null)}
         onSubmit={handleSubmitRequest}
         submitting={createRequest.isPending}

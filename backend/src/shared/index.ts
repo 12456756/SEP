@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { ExpectedEmployeeAmountSchema } from './employee-discount.dto';
+export * from './employee-discount.dto';
 import { SkillContentSchema } from './skill-content-schema';
 import { CnyAmountSchema } from './cny-amount';
 export { CnyAmountSchema } from './cny-amount';
@@ -1146,6 +1148,7 @@ export type BindCapabilityDto = z.infer<typeof BindCapabilityDtoSchema>;
 
 // Subscription
 export const SubscriptionCreateDtoSchema = z.object({
+  expectedAmountCNY: ExpectedEmployeeAmountSchema.optional(),
   employeeId: z.string(),
   config: z.record(z.any()).optional(),
 });

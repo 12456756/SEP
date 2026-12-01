@@ -429,6 +429,9 @@ enum EnterpriseStatus {
 
 /// 企业是数据与权限的隔离边界。所有业务数据的归属最终收敛到这里。
 model Enterprise {
+  employeeDiscountPercent Int?
+  employeeDiscountStartsAt DateTime?
+  employeeDiscountEndsAt DateTime?
   id          String  @id @default(cuid())
   name        String
   /// 企业简介、行业等基础资料，MVP 阶段保持简单
@@ -3515,6 +3518,7 @@ enum PayChannel {
 
 /// 订单：企业购买数字员工的订单记录
 model Order {
+  employeePriceExpiresAt DateTime?
   id String @id @default(cuid())
 
   /// 订单号（业务唯一标识，用于对外展示和支付回调匹配）
@@ -3563,6 +3567,8 @@ model Order {
 
 /// 订单明细：每一项对应一个数字员工的订阅
 model OrderItem {
+  originalAnnualPriceCNY Decimal? @db.Decimal(12, 2)
+  employeeDiscountPercent Int?
   id String @id @default(cuid())
 
   orderId String

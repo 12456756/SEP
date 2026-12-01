@@ -13,9 +13,36 @@ import { EmployeeReadinessService } from '../digital-employee/employee-readiness
 import { SessionService } from '../auth/session.service';
 import { NotificationsGateway } from '../notifications/notifications.gateway';
 import { depositRefundableAmount } from '../wallet/deposit-refund';
+import type { EmployeeDiscount } from 'shared';
+import { assertActiveEnterpriseInTx } from '../../common/enterprise-write-lock';
+import { describeEmployeeDiscount, employeeDiscountSelect, readEmployeeDiscount } from '../subscription-fulfillment/employee-discount';
 
 @Injectable()
 export class AdminService {
+  async getEmployeeDiscount(id: string) {
+    const enterprise = await this.prisma.enterprise.findUnique({ where: { id }, select: employeeDiscountSelect });
+    if (!enterprise) throw new NotFoundException('企业不存在');
+    return { discount: describeEmployeeDiscount(enterprise) };
+  }
+
+  async updateEmployeeDiscount(id: string, actorId: string, discount: EmployeeDiscount | null) {
+    return this.prisma.$transaction(async tx => {
+      await assertActiveEnterpriseInTx(tx, id);
+      const before = await readEmployeeDiscount(tx, id);
+      await tx.enterprise.update({ where: { id }, data: {
+        employeeDiscountPercent: discount?.percent ?? null,
+        employeeDiscountStartsAt: discount ? new Date(discount.startsAt) : null,
+        employeeDiscountEndsAt: discount ? new Date(discount.endsAt) : null,
+      } });
+      await tx.auditLog.create({ data: {
+        actorId, enterpriseId: id, resourceId: id,
+        action: 'ENTERPRISE_EMPLOYEE_DISCOUNT_UPDATED', resourceType: 'ENTERPRISE',
+        metadata: { before, after: discount },
+      } });
+      return { discount };
+    });
+  }
+
   constructor(
     private prisma: PrismaService,
     private walletService: WalletService,
@@ -335,6 +362,7 @@ export class AdminService {
         memberCount: e._count.members,
         subscriptionCount: e._count.subscriptions,
         suspended: (e.metadata as any)?.suspended === true,
+        employeeDiscount: describeEmployeeDiscount(e),
       })),
       total,
       page,

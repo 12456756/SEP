@@ -48,6 +48,19 @@ describe("PaymentService", () => {
   });
 
   describe("payOrderWithBalance", () => {
+    it('blocks expired discount orders before wallet debit or Alipay initiation', async () => {
+      prisma.order.findUnique.mockResolvedValue({
+        id: 'order-1', enterpriseId: 'ent-1', createdBy: 'user-1', status: 'PENDING',
+        totalAmount: new Decimal(80), employeePriceExpiresAt: new Date(Date.now() - 1),
+      });
+      await expect(service.payOrderWithBalance('order-1', 'ent-1'))
+        .rejects.toMatchObject({ response: { code: 'EMPLOYEE_PRICE_EXPIRED' } });
+      await expect(service.createAlipayPayment('order-1'))
+        .rejects.toMatchObject({ response: { code: 'EMPLOYEE_PRICE_EXPIRED' } });
+      expect(walletService.consume).not.toHaveBeenCalled();
+      expect(alipayProvider.pagePayment).not.toHaveBeenCalled();
+    });
+
     it('fulfills a zero order in the transaction without accessing the wallet or Alipay', async () => {
       prisma.order.findUnique.mockResolvedValue({
         id: 'order-free', orderNo: 'FREE1', enterpriseId: 'ent-1', createdBy: 'user-1',

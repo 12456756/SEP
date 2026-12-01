@@ -11,12 +11,16 @@ import { useAdminEnterpriseList } from '@/features/admin/use-admin';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { EnterpriseDeletionDialog } from '@/features/admin/enterprise-deletion-dialog';
+import { EmployeeDiscountDialog } from '@/features/admin/employee-discount-dialog';
+import type { EnterpriseListItem } from '@/features/admin/admin-api';
+import { Percent } from 'lucide-react';
 
 export default function EnterprisesPage() {
   const [page, setPage] = useState(1);
   const [keyword, setKeyword] = useState('');
   const [suspended, setSuspended] = useState<'all' | 'true' | 'false'>('all');
   const [deletionTarget, setDeletionTarget] = useState<{ id: string; name: string } | null>(null);
+  const [discountTarget, setDiscountTarget] = useState<EnterpriseListItem | null>(null);
   const pageSize = 20;
   const filter = { keyword: keyword.trim() || undefined, suspended: suspended === 'all' ? undefined : suspended === 'true' };
   const { data, isLoading, isFetching, isError, error } = useAdminEnterpriseList(page, pageSize, filter);
@@ -121,17 +125,30 @@ export default function EnterprisesPage() {
                         {new Date(ent.createdAt).toLocaleDateString('zh-CN')}
                       </td>
                       <td className="px-5 py-3">
-                        <div className="flex items-center justify-center gap-2">
+                        <div className="flex flex-wrap items-center justify-center gap-2">
                           <Link href={`/admin/enterprises/${ent.id}`}>
                             <Button variant="outline" size="sm">
                               <ExternalLink className="h-3.5 w-3.5 mr-1" />
                               查看详情
                             </Button>
                           </Link>
+                          <Button variant="outline" size="sm" onClick={() => setDiscountTarget(ent)}>
+                            <Percent className="mr-1 h-3.5 w-3.5" />
+                            设置折扣
+                          </Button>
                           <Button variant="danger" size="icon" aria-label={`永久删除 ${ent.name}`} title="永久删除企业" onClick={() => setDeletionTarget({ id: ent.id, name: ent.name })}>
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
                         </div>
+                        {ent.employeeDiscount && (
+                          <p className="mt-1 text-center text-xs text-fg-muted">
+                            {ent.employeeDiscount.percent / 10} 折 · {Date.parse(ent.employeeDiscount.endsAt) <= Date.now()
+                              ? '已到期'
+                              : Date.parse(ent.employeeDiscount.startsAt) > Date.now()
+                                ? `${new Date(ent.employeeDiscount.startsAt).toLocaleString('zh-CN')} 生效`
+                                : `${new Date(ent.employeeDiscount.endsAt).toLocaleString('zh-CN')} 到期`}
+                          </p>
+                        )}
                       </td>
                     </tr>
                   );
@@ -166,6 +183,7 @@ export default function EnterprisesPage() {
           )}
         </CardContent>
       </Card>
+      {discountTarget && <EmployeeDiscountDialog enterprise={discountTarget} onClose={() => setDiscountTarget(null)} />}
       {deletionTarget && <EnterpriseDeletionDialog open={Boolean(deletionTarget)} onOpenChange={(open) => { if (!open) setDeletionTarget(null); }} enterpriseId={deletionTarget.id} enterpriseName={deletionTarget.name} onCompleted={() => setDeletionTarget(null)} />}
     </div>
   );

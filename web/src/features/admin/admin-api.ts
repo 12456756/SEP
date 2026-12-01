@@ -2,6 +2,7 @@ import { api } from '@/lib/api-client';
 import type { EmployeeAvatarAsset } from '@/lib/types';
 
 export interface EnterpriseListItem {
+  employeeDiscount?: import('shared/employee-discount.dto').EmployeeDiscount | null;
   id: string;
   name: string;
   description: string | null;

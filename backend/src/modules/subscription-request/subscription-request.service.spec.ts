@@ -211,6 +211,7 @@ describe('SubscriptionRequestService', () => {
       prisma.subscriptionRequest.findUnique.mockResolvedValue(mockRequest as any);
       prisma.$transaction.mockImplementation(async (callback: any) => {
         return callback({
+          $queryRaw: jest.fn().mockResolvedValue([{ status: 'ACTIVE' }]),
           subscription: {
             findUnique: jest.fn().mockResolvedValue(null),
           },
@@ -218,6 +219,7 @@ describe('SubscriptionRequestService', () => {
             create: jest.fn().mockResolvedValue(mockGrant),
           },
           subscriptionRequest: {
+            updateMany: jest.fn().mockResolvedValue({ count: 1 }),
             update: jest.fn().mockResolvedValue(updatedRequest),
           },
         });

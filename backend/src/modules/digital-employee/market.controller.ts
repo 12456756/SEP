@@ -1,24 +1,41 @@
-import { Controller, Get, Param, Query } from '@nestjs/common';
-import { ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Header, Param, Query, Request, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { DigitalEmployeeService } from './digital-employee.service';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { EnterpriseContextService } from '../enterprise/enterprise-context.service';
 
 /**
- * 人才市场的**公开**接口 —— 刻意不挂 JwtAuthGuard。
- *
- * 为什么单独一个 controller，而不是在 DigitalEmployeeController 上加
- * `@Public()` 装饰器：
- * ① 公开面能在这一个文件里审计完 —— 想知道「访客能读到什么」只需读这里；
- * ② 装饰器方案漏一个就静默泄漏，而这里是「不加守卫才公开」，
- *    默认方向是安全的；
- * ③ 同一个 handler 若要按登录态返回不同字段，条件分支容易出错。
- *
- * 本 controller 的所有方法都必须走 service 的 findPublicXxx（白名单 select），
- * 不要图省事调 findAll / findOne —— 那两个会带出 systemPrompt。
+ * 市场路由复用公开员工字段，企业专属价格单独鉴权。
+ * 所有员工数据来自 findPublicXxx，企业折扣不会进入公开响应。
  */
 @ApiTags('market (public)')
 @Controller('market')
 export class MarketController {
-  constructor(private readonly service: DigitalEmployeeService) {}
+  constructor(private readonly service: DigitalEmployeeService, private readonly context: EnterpriseContextService) {}
+
+  @Get('enterprise/employees')
+  @UseGuards(JwtAuthGuard)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: '查看当前企业的市场员工价格' })
+  @ApiResponse({ status: 200, description: '当前账号可见的员工价格' })
+  @ApiResponse({ status: 401, description: '需要登录' })
+  async enterpriseEmployees(@Request() req: { user: { id: string } }, @Query('search') search?: string) {
+    const ctx = await this.context.resolveOrNull(req.user.id);
+    return this.service.withEnterprisePrices(ctx?.enterpriseId, await this.service.findPublicList(search));
+  }
+
+  @Get('enterprise/employees/:id')
+  @UseGuards(JwtAuthGuard)
+  @Header('Cache-Control', 'private, no-store')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: '查看当前企业的市场员工详情及价格' })
+  @ApiResponse({ status: 200, description: '当前账号可见的员工详情及价格' })
+  @ApiResponse({ status: 404, description: '员工未上架或不存在' })
+  async enterpriseEmployee(@Request() req: { user: { id: string } }, @Param('id') id: string) {
+    const ctx = await this.context.resolveOrNull(req.user.id);
+    return this.service.withEnterprisePrices(ctx?.enterpriseId, [await this.service.findPublicOne(id)]);
+  }
 
   @Get('employees')
   @ApiOperation({

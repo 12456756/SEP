@@ -1,5 +1,7 @@
 'use client';
 
+import { EmployeeDiscountLabel } from '@/features/employee/employee-discount-label';
+
 import Link from 'next/link';
 import { Zap, ShoppingCart, Flame, Sparkles, Building2 } from 'lucide-react';
 import { cn, CAPABILITY_TYPE_META } from '@/lib/utils';
@@ -139,6 +141,7 @@ export function EmployeeCard({
           ) : (
             <span className="text-[13px] font-medium text-emerald-400">免费</span>
           )}
+          <div><EmployeeDiscountLabel original={emp.originalAnnualPriceCNY} percent={emp.employeeDiscountPercent} /></div>
           <div className="mt-2 flex items-center gap-1.5 text-[13px] font-medium text-gtext-secondary">
             <Building2 className="h-4 w-4 text-gbrand" />
             <span><strong className="text-[16px] text-gtext-primary">{emp._count?.subscriptions ?? 0}</strong> 家企业在用</span>

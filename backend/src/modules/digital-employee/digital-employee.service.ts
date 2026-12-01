@@ -10,6 +10,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
 import { EmployeeTrackRecordService } from './employee-track-record.service';
 import { EmployeeReadinessService } from './employee-readiness.service';
+import { employeePrice, readEmployeeDiscount } from '../subscription-fulfillment/employee-discount';
 import {
   DigitalEmployeeCreateDto,
   DigitalEmployeeUpdateDto,
@@ -138,6 +139,28 @@ export class DigitalEmployeeService {
         isHot: hotScore >= 20 && (subscriptions >= 2 || stats.totalExecutions >= 20),
       };
     });
+  }
+
+  async withEnterprisePrices<T extends { id: string; annualPriceCNY: Prisma.Decimal | null }>(
+    enterpriseId: string | undefined,
+    employees: T[],
+  ) {
+    const rule = enterpriseId ? await readEmployeeDiscount(this.prisma, enterpriseId) : null;
+    if (!rule || !employees.length) return { enterpriseId, discount: rule, employees };
+
+    const existing = await this.prisma.subscription.findMany({
+      where: { enterpriseId, employeeId: { in: employees.map(employee => employee.id) } },
+      select: { employeeId: true },
+    });
+    const subscribed = new Set(existing.map(subscription => subscription.employeeId));
+    const now = new Date();
+    return { enterpriseId, discount: rule, employees: employees.map(employee => {
+      if (!employee.annualPriceCNY) return employee;
+      const price = employeePrice(employee.annualPriceCNY, 12, rule, now, subscribed.has(employee.id));
+      if (!price.discount) return employee;
+      return { ...employee, annualPriceCNY: price.unitPrice, originalAnnualPriceCNY: employee.annualPriceCNY,
+        employeeDiscountPercent: price.discount.percent };
+    }) };
   }
 
   /** 公开员工详情。同样只返回白名单字段，且非 APPROVED 一律 404。 */

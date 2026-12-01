@@ -28,6 +28,8 @@ import { buildEmploymentRow } from '@/features/subscription/employment-row';
 import { SUBSCRIPTION_STATUS_META } from '@/lib/utils';
 import { employment } from '@/locales/zh-CN';
 import type { Subscription, SubscriptionRequest } from '@/lib/types';
+import { useEnterpriseMarketPrices } from '@/features/employee/use-employees';
+import { EmployeeDiscountLabel } from '@/features/employee/employee-discount-label';
 import { getExpectedRefund } from '@/features/subscription/release-policy';
 import { SubscriptionStats } from '@/features/subscription/subscription-stats';
 import { EmploymentTable } from './employment-table';
@@ -68,6 +70,11 @@ export default function SubscriptionsPage() {
   const [renameValue, setRenameValue] = useState('');
 
   const [approving, setApproving] = useState<SubscriptionRequest | null>(null);
+  const needsPurchase = approving != null && approving.kind !== 'GRANT';
+  const approvalPrices = useEnterpriseMarketPrices('', approving?.employeeId, needsPurchase);
+  const approvalEmployee = approvalPrices.data?.employees[0];
+  const quotedAmount = approvalEmployee?.annualPriceCNY == null ? NaN : Number(approvalEmployee.annualPriceCNY);
+  const approvalAmount = Number.isFinite(quotedAmount) && quotedAmount >= 0 ? quotedAmount : undefined;
   const [rejecting, setRejecting] = useState<SubscriptionRequest | null>(null);
   const [reviewNote, setReviewNote] = useState('');
   const [approvedDays, setApprovedDays] = useState<number | undefined>(undefined);
@@ -155,11 +162,12 @@ export default function SubscriptionsPage() {
   };
 
   const handleApprove = () => {
-    if (!approving) return;
+    if (!approving || (needsPurchase && approvalAmount === undefined)) return;
     approveRequest.mutate(
       {
         id: approving.id,
-        dto: { reviewNote: reviewNote.trim() || undefined, approvedDays },
+        dto: { reviewNote: reviewNote.trim() || undefined, approvedDays,
+          ...(needsPurchase ? { expectedAmountCNY: approvalAmount } : {}) },
       },
       {
         onSuccess: () => {
@@ -168,7 +176,10 @@ export default function SubscriptionsPage() {
           setReviewNote('');
           setApprovedDays(undefined);
         },
-        onError: (e) => toast.error(e instanceof ApiError ? e.message : '审批失败'),
+        onError: (e) => {
+          toast.error(e instanceof ApiError ? e.message : '审批失败');
+          if (needsPurchase) void approvalPrices.refetch();
+        },
       },
     );
   };
@@ -391,7 +402,16 @@ export default function SubscriptionsPage() {
             >
               {approving.kind === 'GRANT'
                 ? '企业已雇佣该员工，通过后直接开通使用权限，不产生费用。'
-                : '企业尚未雇佣该员工，通过后将完成雇佣（付费）并开通使用权限。'}
+                : '审批通过后完成雇佣并开通使用权限。'}
+              {needsPurchase && (
+                <div className="mt-1">
+                  {approvalAmount !== undefined
+                    ? <><strong>{approvalAmount === 0 ? '免费雇佣' : `应付 ¥${approvalAmount.toLocaleString('zh-CN')}`}</strong>{' '}
+                        <EmployeeDiscountLabel original={approvalEmployee?.originalAnnualPriceCNY} percent={approvalEmployee?.employeeDiscountPercent} /></>
+                    : approvalPrices.isFetching ? '正在核对价格…' : '暂未获取有效价格'}
+                  {approvalPrices.isError && <Button variant="ghost" size="sm" onClick={() => void approvalPrices.refetch()}>重新获取</Button>}
+                </div>
+              )}
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-medium">
@@ -447,7 +467,7 @@ export default function SubscriptionsPage() {
               >
                 取消
               </Button>
-              <Button size="sm" onClick={handleApprove} disabled={approveRequest.isPending}>
+              <Button size="sm" onClick={handleApprove} disabled={approveRequest.isPending || (needsPurchase && approvalAmount === undefined)}>
                 确认通过
               </Button>
             </div>

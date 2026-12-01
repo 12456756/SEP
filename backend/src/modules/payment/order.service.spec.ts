@@ -14,13 +14,14 @@ describe("OrderService", () => {
 
   beforeEach(async () => {
     prisma = {
+      enterprise: { findUnique: jest.fn().mockResolvedValue(null) },
       $queryRaw: jest.fn().mockResolvedValue([{ status: 'ACTIVE' }]),
       cartItem: {
         findMany: jest.fn(),
         deleteMany: jest.fn(),
       },
       order: {
-        create: jest.fn(),
+        create: jest.fn(({ data }) => Promise.resolve(data)),
         findMany: jest.fn(),
         count: jest.fn(),
         findUnique: jest.fn(),
@@ -88,6 +89,30 @@ describe("OrderService", () => {
   });
 
   describe("createFromCart", () => {
+    it('freezes the discounted line amount and rejects checkout when the discount expires', async () => {
+      const rule = {
+        employeeDiscountPercent: 80,
+        employeeDiscountStartsAt: new Date(Date.now() - 60_000),
+        employeeDiscountEndsAt: new Date(Date.now() + 60_000),
+      };
+      prisma.enterprise.findUnique.mockResolvedValueOnce(rule).mockResolvedValueOnce({
+        ...rule, employeeDiscountEndsAt: new Date(Date.now() - 1),
+      });
+      prisma.cartItem.findMany.mockResolvedValue([{
+        employeeId: 'emp-1', periodMonths: 12,
+        employee: { name: 'Employee', status: 'APPROVED', annualPriceCNY: new Decimal(1000) },
+      }]);
+      prisma.order.create.mockImplementation(({ data }) => data);
+      await service.createFromCart('ent-1', 'user-1', undefined, 800);
+      const { data } = prisma.order.create.mock.calls[0][0];
+      expect(data.totalAmount.toFixed(2)).toBe('800.00');
+      expect(data.employeePriceExpiresAt).toEqual(rule.employeeDiscountEndsAt);
+      expect(data.items.create[0].originalAnnualPriceCNY.toFixed(2)).toBe('1000.00');
+      expect(data.items.create[0].purchaseAmountCNY.toFixed(2)).toBe('800.00');
+      await expect(service.createFromCart('ent-1', 'user-1', undefined, 800))
+        .rejects.toMatchObject({ response: { code: 'EMPLOYEE_PRICE_CHANGED', currentAmountCNY: '1000.00' } });
+      expect(prisma.order.create).toHaveBeenCalledTimes(1);
+    });
     it.each([[0, 0], [0, 120]])('keeps free items in a cart with annual prices %s and %s', async (first, second) => {
       prisma.cartItem.findMany.mockResolvedValue([first, second].map((price, index) => ({
         employeeId: `emp-${index}`, periodMonths: 12,

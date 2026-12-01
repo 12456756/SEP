@@ -1,5 +1,7 @@
 'use client';
 
+import { EmployeeDiscountLabel } from '@/features/employee/employee-discount-label';
+
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ShoppingCart, Trash2, ArrowRight, PackageOpen } from 'lucide-react';
@@ -196,6 +198,7 @@ export default function CartPage() {
                         <h3 className="font-medium text-gtext-primary">{item.employeeName}</h3>
                         <p className="mt-1 text-sm text-gtext-secondary">
                           ¥{item.unitPrice.toLocaleString()} / 年
+                          <span className="block"><EmployeeDiscountLabel original={item.originalAnnualPriceCNY} percent={item.employeeDiscountPercent} /></span>
                         </p>
                       </div>
 

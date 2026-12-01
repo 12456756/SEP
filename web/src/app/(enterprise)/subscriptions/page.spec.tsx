@@ -21,6 +21,7 @@ vi.mock('@/features/subscription-request/use-subscription-requests', () => ({
   useRejectSubscriptionRequest: () => ({ isPending: false, mutate: vi.fn() }),
 }));
 vi.mock('@/features/enterprise/grant-panel', () => ({ GrantPanel: () => null }));
+vi.mock('@/features/employee/use-employees', () => ({ useEnterpriseMarketPrices: () => ({ data: undefined }) }));
 
 function subscription(id: string, status: Subscription['status']): Subscription {
   return {

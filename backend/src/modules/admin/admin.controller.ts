@@ -26,6 +26,7 @@ import { EmployeeCopyDraftDtoSchema, type EmployeeCopyDraftDto } from '../../sha
 import { EmployeeCopyDraftService } from './employee-copy-draft.service';
 import { EnterpriseDeletionService } from './enterprise-deletion.service';
 import { RequestEnterpriseDeletionSchema, type RequestEnterpriseDeletion } from 'shared';
+import { UpdateEmployeeDiscountSchema, type UpdateEmployeeDiscount } from 'shared';
 
 const EmployeeDescriptionSchema = z.string().trim().min(1, '描述不能为空')
   .max(DigitalEmployeeCreateDtoSchema.shape.description.maxLength ?? 2000);
@@ -150,6 +151,27 @@ export class AdminController {
     private readonly employeeCopyDraftService: EmployeeCopyDraftService,
     private readonly enterpriseDeletionService: EnterpriseDeletionService,
   ) {}
+
+  @Get('enterprises/:id/employee-discount')
+  @ApiOperation({ summary: '读取企业员工订阅折扣' })
+  @ApiResponse({ status: 200, description: '当前折扣配置' })
+  @ApiResponse({ status: 404, description: '企业不存在' })
+  getEmployeeDiscount(@Param('id') id: string) {
+    return this.adminService.getEmployeeDiscount(id);
+  }
+
+  @Patch('enterprises/:id/employee-discount')
+  @ApiOperation({ summary: '设置或取消企业员工订阅折扣' })
+  @ApiResponse({ status: 200, description: '配置已保存' })
+  @ApiResponse({ status: 400, description: '折扣或有效期无效' })
+  @ApiResponse({ status: 403, description: '仅平台管理员可修改' })
+  updateEmployeeDiscount(
+    @Param('id') id: string,
+    @Request() req: { user: { id: string } },
+    @Body(new ZodValidationPipe(UpdateEmployeeDiscountSchema)) body: UpdateEmployeeDiscount,
+  ) {
+    return this.adminService.updateEmployeeDiscount(id, req.user.id, body.discount);
+  }
 
   @Get('stats')
   @ApiOperation({ summary: '获取运营仪表盘统计数据' })

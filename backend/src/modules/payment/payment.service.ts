@@ -13,6 +13,7 @@ import { ComputeService } from "../compute/compute.service";
 import { WalletService } from "../wallet/wallet.service";
 import { PersonalWalletService } from "../personal-wallet/personal-wallet.service";
 import { assertActiveEnterpriseInTx, assertActiveUserInTx } from '../../common/enterprise-write-lock';
+import { assertEmployeePriceNotExpired } from '../subscription-fulfillment/employee-discount';
 
 @Injectable()
 export class PaymentService {
@@ -94,6 +95,7 @@ export class PaymentService {
     if (order.status !== "PENDING") {
       throw new BadRequestException(`订单状态为 ${order.status}，无法支付`);
     }
+    assertEmployeePriceNotExpired(order.employeePriceExpiresAt);
 
     if (order.totalAmount.isZero()) {
       throw new BadRequestException('免费订单无需支付宝支付，请直接确认开通');
@@ -108,6 +110,7 @@ export class PaymentService {
       await assertActiveEnterpriseInTx(tx, order.enterpriseId);
     });
     await this.initializeAlipay();
+    assertEmployeePriceNotExpired(order.employeePriceExpiresAt);
 
     // 生成支付表单
     const subject = `硅基员工订阅 - ${order.items.map((i) => i.employeeName).join(", ")}`;
@@ -149,6 +152,7 @@ export class PaymentService {
       if (!current || current.status !== 'PENDING') {
         throw new BadRequestException('订单当前不可支付');
       }
+      assertEmployeePriceNotExpired(current.employeePriceExpiresAt);
       if (!order.totalAmount.isFinite() || order.totalAmount.lessThan(0)) {
         throw new BadRequestException('订单金额无效');
       }

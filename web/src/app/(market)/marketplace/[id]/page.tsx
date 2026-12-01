@@ -16,7 +16,8 @@ import { PulsingDot } from "@/components/ui/pulsing-dot";
 import { Avatar } from "@/components/ui/avatar";
 import { cn, CAPABILITY_TYPE_META } from "@/lib/utils";
 import { useAuthStore } from "@/lib/auth-store";
-import { useMarketEmployee } from "@/features/employee/use-employees";
+import { useEnterpriseMarketPrices, useMarketEmployee } from "@/features/employee/use-employees";
+import { EmployeeDiscountLabel } from "@/features/employee/employee-discount-label";
 import { useSubscriptions } from "@/features/subscription/use-subscriptions";
 import { useMyEmployees } from "@/features/enterprise/use-enterprise";
 import {
@@ -110,7 +111,11 @@ export default function EmployeeDetailPage() {
   const loggedIn = hydrated && Boolean(token);
 
   // 走公开接口 —— 访客也要能看详情（不能用需登录的 useEmployee）
-  const { data: emp, isLoading, isError } = useMarketEmployee(id);
+  const enterprisePrices = useEnterpriseMarketPrices('', id);
+  const publicEmployee = useMarketEmployee(id, !enterprisePrices.required);
+  const activePrices = enterprisePrices.required ? enterprisePrices : publicEmployee;
+  const { isLoading, isError } = activePrices;
+  const emp = enterprisePrices.required ? enterprisePrices.data?.employees[0] : publicEmployee.data;
   // 访客不请求订阅列表
   const { data: subs = [] } = useSubscriptions({ enabled: loggedIn });
   // 访客不请求「我已被授权」列表 —— 用于判断是否已有使用权限
@@ -295,6 +300,7 @@ export default function EmployeeDetailPage() {
               <span className="text-[12px] font-normal text-gtext-muted">
                 /年
               </span>
+              <span className="block"><EmployeeDiscountLabel original={emp.originalAnnualPriceCNY} percent={emp.employeeDiscountPercent} /></span>
             </span>
           ) : (
             <span className="text-[13px] font-medium text-emerald-400">
@@ -441,11 +447,13 @@ export default function EmployeeDetailPage() {
               const order = await createDirectOrder.mutateAsync({
                 employeeId: emp.id,
                 periodMonths: 12,
+                expectedAmountCNY: Number(emp.annualPriceCNY),
               });
               const payment = await createPayment.mutateAsync(order.id);
               window.location.href = payment.paymentForm;
             } catch (error: any) {
               toast.error(error.message || "创建订单失败");
+              void activePrices.refetch();
             }
             return;
           }
@@ -454,12 +462,14 @@ export default function EmployeeDetailPage() {
             const order = await createDirectOrder.mutateAsync({
               employeeId: emp.id,
               periodMonths: 12,
+              expectedAmountCNY: Number(emp.annualPriceCNY),
             });
             await payWithBalance.mutateAsync(order.id);
             setPayOpen(false);
             toast.success(`已雇佣「${emp.name}」，可去「雇佣管理」开通授权`);
           } catch (error) {
             toast.error((error as Error).message || "订阅失败");
+            void activePrices.refetch();
           }
         }}
         onClose={() => setPayOpen(false)}

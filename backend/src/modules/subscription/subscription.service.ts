@@ -22,7 +22,8 @@ import { WalletService } from '../wallet/wallet.service';
 import { SubscriptionFulfillmentService } from '../subscription-fulfillment/subscription-fulfillment.service';
 import { ComputeCreditService } from '../compute-credit/compute-credit.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { assertActiveEnterpriseInTx } from '../../common/enterprise-write-lock';
+import { assertActiveEnterpriseInTx, assertActiveUserInTx } from '../../common/enterprise-write-lock';
+import { assertEmployeeAmount, employeePrice, readEmployeeDiscount } from '../subscription-fulfillment/employee-discount';
 
 /** 允许的状态流转。EXPIRED 是终态。 */
 const ALLOWED_TRANSITIONS: Record<
@@ -95,11 +96,12 @@ export class SubscriptionService {
    *  - 订阅本身即雇佣关系，创建时锁定模板版本，不再另建实例
    *  - 从钱包扣款（年费），记录交易 ID
    */
-  async subscribe(userId: string, dto: SubscriptionCreateDto) {
+  async subscribe(userId: string, dto: SubscriptionCreateDto, transaction?: Prisma.TransactionClient) {
     const ctx = await this.enterpriseContext.resolve(userId);
     this.enterpriseContext.assertEnterpriseAdmin(ctx);
 
-    const employee = await this.prisma.digitalEmployee.findUnique({
+    const db = transaction ?? this.prisma;
+    const employee = await db.digitalEmployee.findUnique({
       where: { id: dto.employeeId },
     });
     if (!employee) throw new NotFoundException(`Employee ${dto.employeeId} not found`);
@@ -113,7 +115,7 @@ export class SubscriptionService {
     }
 
     // Upsert: reactivate existing or create new
-    const existing = await this.prisma.subscription.findUnique({
+    const existing = await db.subscription.findUnique({
       where: {
         enterpriseId_employeeId: {
           enterpriseId: ctx.enterpriseId,
@@ -126,8 +128,7 @@ export class SubscriptionService {
       throw new ConflictException('Already subscribed to this employee');
     }
 
-    const amount = employee.annualPriceCNY.toNumber();
-    const isRenewal = !!existing;
+    const original = employee.annualPriceCNY;
 
     // 赠送金额在事务外解析：它要读系统设置，塞进事务只会白白拉长持锁时间。
     // 「员工级配置 > 系统默认值」的判定在 resolveGrantAmountCNY 里。
@@ -138,15 +139,19 @@ export class SubscriptionService {
 
     // 履约与扣款必须同一个事务：订阅建成但扣款失败 = 白送一年，
     // 扣款成功但订阅没建 = 企业付了钱拿不到员工。
-    const subscriptionId = await this.prisma.$transaction(async (tx) => {
-      if (amount === 0) {
-        await assertActiveEnterpriseInTx(tx, ctx.enterpriseId);
-        const current = await tx.subscription.findUnique({
-          where: { enterpriseId_employeeId: { enterpriseId: ctx.enterpriseId, employeeId: dto.employeeId } },
-          select: { status: true },
-        });
-        if (current?.status === 'ACTIVE') throw new ConflictException('Already subscribed to this employee');
-      }
+    const subscribeAndCharge = async (tx: Prisma.TransactionClient) => {
+      await assertActiveUserInTx(tx, userId);
+      await assertActiveEnterpriseInTx(tx, ctx.enterpriseId);
+      const current = await tx.subscription.findUnique({
+        where: { enterpriseId_employeeId: { enterpriseId: ctx.enterpriseId, employeeId: dto.employeeId } },
+        select: { status: true },
+      });
+      if (current?.status === 'ACTIVE') throw new ConflictException('Already subscribed to this employee');
+      const isRenewal = Boolean(current);
+      const rule = await readEmployeeDiscount(tx, ctx.enterpriseId);
+      const price = employeePrice(original, 12, rule, new Date(), isRenewal);
+      assertEmployeeAmount(price.amount, dto.expectedAmountCNY, Boolean(price.discount));
+      const amount = price.amount.toNumber();
       const result = await this.fulfillment.fulfill(tx, {
         enterpriseId: ctx.enterpriseId,
         employeeId: dto.employeeId,
@@ -178,9 +183,10 @@ export class SubscriptionService {
       });
 
       return result.subscriptionId;
-    });
+    };
+    const subscriptionId = transaction ? await subscribeAndCharge(transaction) : await this.prisma.$transaction(subscribeAndCharge);
 
-    const subscription = await this.prisma.subscription.findUniqueOrThrow({
+    const subscription = await db.subscription.findUniqueOrThrow({
       where: { id: subscriptionId },
       include: {
         employee: {

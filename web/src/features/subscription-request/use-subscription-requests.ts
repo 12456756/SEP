@@ -13,6 +13,7 @@ export interface CreateSubscriptionRequestDto {
 }
 
 export interface ApproveSubscriptionRequestDto {
+  expectedAmountCNY?: number;
   reviewNote?: string;
   approvedDays?: number;
 }

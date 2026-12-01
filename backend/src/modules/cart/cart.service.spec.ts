@@ -3,6 +3,7 @@ import { CartService } from './cart.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SubscriptionFulfillmentService } from '../subscription-fulfillment/subscription-fulfillment.service';
 import { NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
+import { Decimal } from '@prisma/client/runtime/library';
 
 describe('CartService', () => {
   let service: CartService;
@@ -10,6 +11,7 @@ describe('CartService', () => {
 
   beforeEach(async () => {
     prisma = {
+      enterprise: { findUnique: jest.fn().mockResolvedValue(null) },
       cartItem: {
         findMany: jest.fn(),
         findUnique: jest.fn(),
@@ -23,6 +25,7 @@ describe('CartService', () => {
       },
       subscription: {
         findUnique: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
       },
     };
 
@@ -47,6 +50,20 @@ describe('CartService', () => {
   });
 
   describe('getCart', () => {
+    it('applies the enterprise discount to the amount payable and preserves the original annual price', async () => {
+      prisma.enterprise.findUnique.mockResolvedValue({
+        employeeDiscountPercent: 85,
+        employeeDiscountStartsAt: new Date(Date.now() - 1_000),
+        employeeDiscountEndsAt: new Date(Date.now() + 60_000),
+      });
+      prisma.cartItem.findMany.mockResolvedValue([{
+        id: 'cart-1', periodMonths: 3, employeeId: 'emp-1',
+        employee: { id: 'emp-1', annualPriceCNY: new Decimal('99.99') },
+      }]);
+      const cart = await service.getCart('ent-1');
+      expect(cart.items[0]).toMatchObject({ unitPrice: 84.99, originalAnnualPriceCNY: 99.99, subtotal: 21.25 });
+      expect(cart.totalAmount).toBe(21.25);
+    });
     it('应返回空购物车', async () => {
       prisma.cartItem.findMany.mockResolvedValue([]);
 
@@ -72,7 +89,7 @@ describe('CartService', () => {
             id: 'emp-1',
             name: '销售助手',
             avatar: null,
-            annualPriceCNY: 5000,
+            annualPriceCNY: new Decimal(5000),
             includedComputeCNY: 1000,
           },
         },
@@ -99,7 +116,7 @@ describe('CartService', () => {
             id: 'emp-1',
             name: '销售助手',
             avatar: null,
-            annualPriceCNY: 5000,
+            annualPriceCNY: new Decimal(5000),
             includedComputeCNY: 1000,
           },
         },
@@ -124,7 +141,7 @@ describe('CartService', () => {
             id: 'emp-1',
             name: '销售助手',
             avatar: null,
-            annualPriceCNY: 5000,
+            annualPriceCNY: new Decimal(5000),
             includedComputeCNY: 1000,
           },
         },

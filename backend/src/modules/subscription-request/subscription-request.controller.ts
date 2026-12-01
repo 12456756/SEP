@@ -20,11 +20,13 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { SubscriptionRequestService } from './subscription-request.service';
 import {
   CreateSubscriptionRequestDto,
-  ApproveSubscriptionRequestDto,
   RejectSubscriptionRequestDto,
   SubscriptionRequestResponseDto,
 } from './dto';
 import { RequestStatus } from '@prisma/client';
+import { ApproveEmployeeSubscriptionSchema } from 'shared';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
+import type { z } from 'zod';
 
 @ApiTags('Subscription Requests')
 @ApiBearerAuth()
@@ -81,10 +83,11 @@ export class SubscriptionRequestController {
   @ApiResponse({ status: 403, description: '权限不足' })
   @ApiResponse({ status: 404, description: '申请不存在' })
   @ApiResponse({ status: 400, description: '申请状态不允许审批' })
+  @ApiResponse({ status: 409, description: '申请状态或待确认价格已变化' })
   async approveRequest(
     @Request() req,
     @Param('id') id: string,
-    @Body() dto: ApproveSubscriptionRequestDto,
+    @Body(new ZodValidationPipe(ApproveEmployeeSubscriptionSchema)) dto: z.infer<typeof ApproveEmployeeSubscriptionSchema>,
   ) {
     return this.subscriptionRequestService.approveRequest(req.user.id, id, dto);
   }

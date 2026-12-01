@@ -28,6 +28,8 @@ export const CartItemResponseSchema = z.object({
   employeeName: z.string(),
   employeeAvatar: z.string().nullable(),
   unitPrice: z.number(), // annualPriceCNY
+  originalAnnualPriceCNY: z.number().optional(),
+  employeeDiscountPercent: z.number().optional(),
   periodMonths: z.number(),
   /** 恒为 1。收敛后一员工一雇佣关系，保留字段仅为兼容既有前端渲染。 */
   quantity: z.literal(1),

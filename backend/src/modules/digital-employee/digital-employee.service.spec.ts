@@ -4,6 +4,7 @@ import { DigitalEmployeeService } from './digital-employee.service';
 import { EmployeeTrackRecordService } from './employee-track-record.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EmployeeReadinessService } from './employee-readiness.service';
+import { Decimal } from '@prisma/client/runtime/library';
 
 // ─── Mock PrismaService ───────────────────────────────────────────────────────
 
@@ -41,6 +42,8 @@ const mockBinding = {
 };
 
 const prismaMock = {
+  enterprise: { findUnique: jest.fn() },
+  subscription: { findMany: jest.fn() },
   $transaction: jest.fn(),
   $queryRaw: jest.fn(),
   digitalEmployee: {
@@ -75,6 +78,31 @@ const prismaMock = {
 
 describe('DigitalEmployeeService', () => {
   let service: DigitalEmployeeService;
+
+  it('keeps discount prices private and excludes previously subscribed and free employees', async () => {
+    prismaMock.enterprise.findUnique.mockResolvedValueOnce({
+      employeeDiscountPercent: 80,
+      employeeDiscountStartsAt: new Date(Date.now() - 60_000),
+      employeeDiscountEndsAt: new Date(Date.now() + 60_000),
+    }).mockResolvedValueOnce(null);
+    prismaMock.subscription.findMany.mockResolvedValueOnce([{ employeeId: 'previous' }]);
+    const employees = [
+      { id: 'new', annualPriceCNY: new Decimal(1000) },
+      { id: 'previous', annualPriceCNY: new Decimal(1000) },
+      { id: 'free', annualPriceCNY: new Decimal(0) },
+    ];
+
+    const discounted = await service.withEnterprisePrices('enterprise-a', employees);
+    const other = await service.withEnterprisePrices('enterprise-b', employees);
+
+    expect(discounted.employees.map(employee => employee.annualPriceCNY?.toNumber())).toEqual([800, 1000, 0]);
+    expect(discounted.employees[0]).toMatchObject({ originalAnnualPriceCNY: new Decimal(1000), employeeDiscountPercent: 80 });
+    expect(other.employees).toEqual(employees);
+    expect(employees[0].annualPriceCNY.toNumber()).toBe(1000);
+    expect(prismaMock.subscription.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { enterpriseId: 'enterprise-a', employeeId: { in: ['new', 'previous', 'free'] } },
+    }));
+  });
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({

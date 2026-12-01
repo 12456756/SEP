@@ -82,6 +82,7 @@ function normalizeOrder(order: OrderApiResponse): Order {
 }
 
 export interface CreateDirectOrderDto {
+  expectedAmountCNY?: number;
   employeeId: string;
   periodMonths?: number;
 }
@@ -108,6 +109,7 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || "/api";
 
 async function createOrder(body?: {
   itemIds?: string[];
+  expectedAmountCNY?: number;
 }): Promise<CreateOrderResponse> {
   const token = authAccessor.getToken();
   const res = await fetch(`${API_BASE}/orders`, {

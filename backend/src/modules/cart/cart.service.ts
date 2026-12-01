@@ -13,6 +13,7 @@ import {
 } from './dto/cart.dto';
 import { Decimal } from '@prisma/client/runtime/library';
 import { SubscriptionFulfillmentService } from '../subscription-fulfillment/subscription-fulfillment.service';
+import { employeePrice, previouslySubscribed, readEmployeeDiscount } from '../subscription-fulfillment/employee-discount';
 
 @Injectable()
 export class CartService {
@@ -41,24 +42,27 @@ export class CartService {
       orderBy: { createdAt: 'desc' },
     });
 
+    const rule = cartItems.length ? await readEmployeeDiscount(this.prisma, enterpriseId) : null;
+    const prior = await previouslySubscribed(this.prisma, enterpriseId, cartItems.map(item => item.employeeId), rule);
+    const now = new Date();
     // 赠送算力走与下单/履约同一个解析器（员工级配置 > 系统默认值）。
     // 若这里直接读 includedComputeCNY，未配置的员工会显示 ¥0 而实际赠送了默认值。
     const items: CartItemResponse[] = await Promise.all(
       cartItems.map(async (item) => {
-        const unitPrice = item.employee.annualPriceCNY
-          ? parseFloat(item.employee.annualPriceCNY.toString())
-          : 0;
+        const original = item.employee.annualPriceCNY ?? new Decimal(0);
+        const price = employeePrice(original, item.periodMonths, rule, now, prior.has(item.employeeId));
 
         return {
           id: item.id,
           employeeId: item.employee.id,
           employeeName: item.employee.name,
           employeeAvatar: item.employee.avatar,
-          unitPrice,
+          unitPrice: price.unitPrice.toNumber(),
+          ...(price.discount ? { originalAnnualPriceCNY: original.toNumber(), employeeDiscountPercent: price.discount.percent } : {}),
           periodMonths: item.periodMonths,
           quantity: 1,
           // 小计 = 单价 × (周期月数 / 12)
-          subtotal: unitPrice * (item.periodMonths / 12),
+          subtotal: price.amount.toNumber(),
           includedComputeCNY: await this.fulfillment.resolveGiftCNY(
             item.employee.includedComputeCNY,
             item.employee.annualPriceCNY,
@@ -68,7 +72,7 @@ export class CartService {
       }),
     );
 
-    const totalAmount = items.reduce((sum, item) => sum + item.subtotal, 0);
+    const totalAmount = items.reduce((sum, item) => sum.add(item.subtotal), new Decimal(0)).toNumber();
     const totalIncludedCompute = items.reduce(
       (sum, item) => sum + item.includedComputeCNY,
       0,
