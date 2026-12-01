@@ -22,6 +22,7 @@ describe("AuditService 查询与导出边界", () => {
   };
 
   beforeEach(() => {
+    jest.useFakeTimers({ now: new Date("2026-10-01T00:00:00.000Z") });
     prisma = {
       auditLog: {
         count: jest.fn().mockResolvedValue(1),
@@ -30,6 +31,10 @@ describe("AuditService 查询与导出边界", () => {
       },
     };
     service = new AuditService(prisma);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
   it("列表分页始终限制为 1..100", async () => {
@@ -105,5 +110,21 @@ describe("AuditService 查询与导出边界", () => {
     await service.csv(actor, query);
     const exportWhere = prisma.auditLog.findMany.mock.calls.at(-1)?.[0].where;
     expect(exportWhere).toEqual(listWhere);
+  });
+
+  it("超过90天的查询起点按保留范围收紧且列表与导出一致", async () => {
+    const now = new Date("2026-12-01T00:00:00.000Z");
+    jest.setSystemTime(now);
+    const cutoff = new Date(now);
+    cutoff.setDate(cutoff.getDate() - 90);
+    const query = {
+      from: new Date("2026-09-01T00:00:00.000Z"),
+      to: new Date("2026-09-30T23:59:59.999Z"),
+    };
+    await service.list(actor, query);
+    const listWhere = prisma.auditLog.findMany.mock.calls.at(-1)?.[0].where;
+    expect(listWhere.createdAt).toEqual({ gte: cutoff, lte: query.to });
+    await service.csv(actor, query);
+    expect(prisma.auditLog.findMany.mock.calls.at(-1)?.[0].where).toEqual(listWhere);
   });
 });
