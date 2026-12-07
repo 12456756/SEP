@@ -481,7 +481,7 @@ target_web() {
 container_state() {
   local container=$1 state names
   case "$container" in sep-backend|sep-web|sep-blue-backend|sep-blue-web|sep-green-backend|sep-green-web) ;;
-    *) [[ "$container" =~ ^sep-app-[a-f0-9]{12}(-[a-f0-9]{12})?-(backend|web)$ ]] || return 1 ;;
+    *) [[ "$container" =~ ^sep-(app|prod)-[a-f0-9]{12}(-[a-f0-9]{12})?-(backend|web)$ ]] || return 1 ;;
   esac
   if state=$(docker inspect --format='{{.State.Status}}' "$container" 2>/dev/null); then
     printf '%s\n' "$state"
@@ -518,7 +518,7 @@ assert_target_inactive() {
 gateway_snapshot() {
   local backend=$1
   case "$backend" in sep-backend|sep-blue-backend|sep-green-backend) ;;
-    *) [[ "$backend" =~ ^sep-app-[a-f0-9]{12}(-[a-f0-9]{12})?-backend$ ]] || return 1 ;;
+    *) [[ "$backend" =~ ^sep-(app|prod)-[a-f0-9]{12}(-[a-f0-9]{12})?-backend$ ]] || return 1 ;;
   esac
   docker exec --user node "$backend" node -e '
     const timer = setTimeout(() => process.exit(1), 6000);

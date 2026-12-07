@@ -30,7 +30,7 @@
 
 `app-stage` 成功后公网仍在维护页，需要完成验收并执行 `app-activate`。这不是全程无停机发布；镜像构建在维护前完成，维护覆盖排空、备份、启动及验收，避免两套后台 Worker 同时处理同一份数据。
 
-镜像名为 `sep-app-backend:<tag>`、`sep-app-web:<tag>`、`sep-migrator:<tag>`；容器名为 `sep-app-<tag>-backend/web`。不覆盖旧应用容器，不自动清理镜像、数据或备份。
+镜像名为 `sep-app-backend:<tag>`、`sep-app-web:<tag>`、`sep-migrator:<tag>`；新发布容器名为 `sep-prod-<tag>-backend/web`，明确区分正式与测试服务。现有 `sep-app-<tag>-backend/web` 容器仍可识别、排空和回退。不覆盖旧应用容器，不自动清理镜像、数据或备份。
 
 构建基础使用本次唯一的 `sep-app-base-backend/web/migrator:<tag>` 标签，指向检查过的实际镜像 ID；这些标签不会复制镜像内容，不覆盖旧标签。
 

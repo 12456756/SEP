@@ -115,13 +115,13 @@ class AppRelease(bg.Release):
         super().__init__(tag, 'final')
         self.path = ROOT / 'app-releases' / tag
         self.state_path = self.path / 'state.json'
-        self.name = 'sep-app-' + tag
+        self.name = 'sep-prod-' + tag
         self.backend, self.web = self.name + '-backend', self.name + '-web'
 
     def lifecycle(self, function, target):
         if function not in ('drain_gateway', 'signal_and_wait_stopped', 'resume_gateway', 'restore_restart_policy'):
             raise ValueError('Unsupported lifecycle action')
-        if not re.fullmatch(r'sep-(?:blue|green)-(?:backend|web)|sep-app-' + bg.TAG_PATTERN + r'-(?:backend|web)', target):
+        if not re.fullmatch(r'sep-(?:blue|green)-(?:backend|web)|sep-(?:app|prod)-' + bg.TAG_PATTERN + r'-(?:backend|web)', target):
             raise ValueError('Invalid production application target')
         script = 'SEP_DEPLOY_LIBRARY=true source "$1/deploy/production/sep-deploy.sh"; '
         script += 'STATE_DIR=/www/sep/.deploy; ' + function + ' "$2"'

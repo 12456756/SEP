@@ -68,6 +68,21 @@ class AppReleaseChecks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 app.AppRelease(tag)
 
+    def test_new_containers_are_named_as_versioned_production_services(self):
+        self.assertEqual(self.release.backend, 'sep-prod-' + TAG + '-backend')
+        self.assertEqual(self.release.web, 'sep-prod-' + TAG + '-web')
+
+    def test_lifecycle_accepts_production_and_retained_application_names(self):
+        with patch.object(bg, 'run') as run:
+            for prefix in ('sep-prod-', 'sep-app-'):
+                for role in ('backend', 'web'):
+                    self.release.lifecycle('signal_and_wait_stopped', prefix + TAG + '-' + role)
+            self.assertEqual(run.call_count, 4)
+            for target in ('sep-test-backend', 'sep-prod-../data-backend', 'sep-prod-' + TAG + '-postgres'):
+                with self.assertRaisesRegex(ValueError, 'Invalid production application target'):
+                    self.release.lifecycle('signal_and_wait_stopped', target)
+            self.assertEqual(run.call_count, 4)
+
     def test_pending_candidate_blocks_another_release_before_build_or_stop(self):
         app.write_marker('app-release-pending', TAG)
         with patch.object(app.os, 'geteuid', return_value=0, create=True), patch.object(bg, 'build_images') as build:

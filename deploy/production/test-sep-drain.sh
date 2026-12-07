@@ -193,6 +193,20 @@ check_knowledge_schema() { event knowledge-schema; return "${MOCK_KNOWLEDGE_SCHE
 switch_caddy_upstream() { event "switch $1"; [[ "$MOCK_SWITCH_FAIL" == 0 || ( "$MOCK_SWITCH_FAIL" != 1 && "$MOCK_SWITCH_FAIL" != "$1" ) ]]; }
 observe_candidate() { event "observe $1"; [[ "$MOCK_OBSERVE_FAIL" == 0 ]]; }
 
+for prefix in sep-app sep-prod; do
+  reset
+  backend="$prefix-abcdef123456-123456abcdef-backend"
+  web="$prefix-abcdef123456-123456abcdef-web"
+  container "$backend" running 2
+  container "$web"
+  drain_gateway "$backend"
+  signal_and_wait_stopped "$backend"
+  signal_and_wait_stopped "$web"
+  before "poll $backend 0" "TERM $backend"
+  [[ "$(container_state "$backend")" == exited ]] || fail 'versioned backend not stopped'
+  [[ "$(container_state "$web")" == exited ]] || fail 'versioned Web not stopped'
+done
+
 reset
 retire_target sep-blue-web
 before 'mark sep-blue-backend' 'poll sep-blue-backend 2'
