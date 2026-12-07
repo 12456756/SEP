@@ -9,7 +9,7 @@ export class ComputeSpendingPolicyService {
 
   private blockers(tx: Prisma.TransactionClient, enterpriseId: string) {
     return Promise.all([
-      tx.computeBalanceEvent.count({ where: { enterpriseId, OR: [{ outstandingCny: { gt: 0 } }, { status: 'RECEIVED' }] } }),
+      tx.computeBalanceEvent.count({ where: { enterpriseId, outstandingCny: { gt: 0 } } }),
       tx.computeIntegrationSettlement.count({ where: { enterpriseId, status: 'UNPAID' } }),
       tx.computeIntegrationJob.count({ where: { enterpriseId, kind: 'SETTLEMENT', status: { not: 'SUCCEEDED' },
         lastErrorCode: { in: ['INSUFFICIENT_PAID_FUNDS', 'ENTERPRISE_BILL_OUTSTANDING'] } } }),
@@ -18,7 +18,7 @@ export class ComputeSpendingPolicyService {
 
   async assertCanSpend(tx: Prisma.TransactionClient, enterpriseId: string) {
     if ((await this.blockers(tx, enterpriseId)).some(Boolean)) throw new ConflictException({ code: 'COMPUTE_BILL_OUTSTANDING',
-      message: '企业存在未结清费用或尚未处理的余额事件，新增生成暂缓；请补足算力资金并等待原单恢复，不要重新生成原任务',
+      message: '企业存在未结清费用或余额同步资金缺口，新增生成暂缓；请补足算力资金并等待原单恢复，不要重新生成原任务',
       accounting_status: 'pending', retryable: true, next_action: 'fund_compute_then_reconcile_original_bill' });
   }
 
