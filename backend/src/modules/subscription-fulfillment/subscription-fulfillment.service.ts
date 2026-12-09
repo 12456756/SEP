@@ -14,7 +14,7 @@ export interface FulfillSubscriptionParams {
   employeeId: string;
   /** 履约后自动获得使用权的成员（企业管理员）。 */
   purchaserMemberId: string;
-  /** 企业内展示名称。为空则回落员工模板名。 */
+  /** 显式企业自定义称呼；新建省略/null跟随模板，续订省略保留原称呼。 */
   displayName?: string | null;
   startDate?: Date;
   /** null = 无固定到期日（直接订阅），有值 = 按周期到期（市场订单）。 */
@@ -154,7 +154,8 @@ export class SubscriptionFulfillmentService {
             startDate,
             endDate,
             templateVersion: params.templateVersion ?? employee.version,
-            name: params.displayName ?? employee.name,
+            // Only explicit enterprise aliases are stored; null follows the current template name.
+            name: params.displayName ?? null,
             config: params.config,
             purchaseAmountCNY: params.purchaseAmountCNY,
             purchasePeriodMonths: params.purchasePeriodMonths,

@@ -509,7 +509,6 @@ export class OrderService {
         enterpriseId: order.enterpriseId,
         employeeId: item.employeeId,
         purchaserMemberId: purchaser.id,
-        displayName: item.employeeName,
         startDate: now,
         endDate,
         sourceType: "order",

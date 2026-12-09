@@ -52,6 +52,20 @@ describe('SubscriptionFulfillmentService', () => {
   };
 
   describe('新建订阅', () => {
+    it('默认称呼不保存模板名快照，员工改名后可以跟随当前模板', async () => {
+      await svc.fulfill(prisma, { ...baseParams, sourceType: 'subscription' });
+
+      expect(prisma.subscription.create.mock.calls[0][0].data.name).toBeNull();
+    });
+
+    it('显式指定的企业自定义称呼仍保存', async () => {
+      await svc.fulfill(prisma, {
+        ...baseParams, sourceType: 'subscription', displayName: '搜索推广小助手',
+      });
+
+      expect(prisma.subscription.create.mock.calls[0][0].data.name).toBe('搜索推广小助手');
+    });
+
     it('企业关闭后拒绝新增订阅和赠送额度', async () => {
       prisma.$queryRaw.mockResolvedValue([{ status: 'CLOSED' }]);
       await expect(svc.fulfill(prisma, { ...baseParams, sourceType: 'subscription' }))
@@ -105,6 +119,12 @@ describe('SubscriptionFulfillmentService', () => {
   describe('复活订阅', () => {
     beforeEach(() => {
       prisma.subscription.findUnique.mockResolvedValue({ id: 'sub-old' });
+    });
+
+    it('未显式改称呼时续订不覆盖企业自定义名称', async () => {
+      await svc.fulfill(prisma, { ...baseParams, sourceType: 'order' });
+
+      expect(prisma.subscription.update.mock.calls[0][0].data).not.toHaveProperty('name');
     });
 
     it('❗不刷新 templateVersion —— 停用期间的模板变更要照样提示', async () => {

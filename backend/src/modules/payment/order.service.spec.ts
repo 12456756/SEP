@@ -674,6 +674,7 @@ describe("OrderService", () => {
       });
 
       expect(prisma.subscription.create).toHaveBeenCalled();
+      expect(prisma.subscription.create.mock.calls[0][0].data.name).toBeNull();
       // expiresAt 取履约算出的订阅到期日（下单周期推出），不再依赖建订阅的返回值
       expect(prisma.employeeGrant.create).toHaveBeenCalledWith({
         data: {
@@ -872,7 +873,7 @@ describe("OrderService", () => {
         employeeId: "emp-1",
         status: "ACTIVE",
         templateVersion: "2.1.0",
-        name: "销售助手",
+        name: null,
       });
     });
 

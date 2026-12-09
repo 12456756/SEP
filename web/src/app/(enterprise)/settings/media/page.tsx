@@ -64,12 +64,12 @@ function ImageSettingsPanel() {
   };
 
   if (!enterpriseId) return <div className="p-6 text-sm text-fg-muted">请先选择企业。</div>;
-  if (config.isLoading) return <div role="status" aria-label="加载图片配置" className="flex h-full items-center justify-center p-10"><Loader2 className="h-6 w-6 animate-spin" /></div>;
+  if (config.isLoading) return <div role="status" aria-label="加载多媒体配置" className="flex h-full items-center justify-center p-10"><Loader2 className="h-6 w-6 animate-spin" /></div>;
   const error = config.error;
   if (error) return <div className="flex flex-wrap items-center gap-3 p-6"><p role="alert" className="text-sm text-danger">{errorText(error)}</p><Button variant="outline" onClick={() => { void config.refetch(); void available.refetch(); }}><RefreshCw className="h-4 w-4" />重试</Button></div>;
   if (!policy) return <div className="p-6 text-sm text-fg-muted">暂无图片策略</div>;
 
-  return <div className="space-y-6 p-4 pb-28 sm:p-6 sm:pb-28 md:pb-6"><header><h1 className="text-2xl font-bold">图片配置</h1></header>
+  return <div className="space-y-6 p-4 pb-28 sm:p-6 sm:pb-28 md:pb-6"><header><h1 className="text-2xl font-bold">多媒体配置</h1></header>
     {!canEdit && <div className="border border-border bg-muted/30 px-4 py-3 text-sm text-fg-muted">当前为只读视图，图片策略由企业管理员维护。</div>}
     {!config.data?.configured && <div className="border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">本企业图片 Key 尚未就绪。</div>}
     {available.error && <div className="flex flex-wrap items-center gap-2 text-sm"><p role="alert">能力目录加载失败：{errorText(available.error)}。仍可保存授权。</p><Button type="button" variant="outline" size="sm" onClick={() => { void available.refetch(); }}><RefreshCw className="h-4 w-4" />刷新目录</Button></div>}

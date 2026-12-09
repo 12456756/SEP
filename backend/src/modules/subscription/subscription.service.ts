@@ -156,7 +156,6 @@ export class SubscriptionService {
         enterpriseId: ctx.enterpriseId,
         employeeId: dto.employeeId,
         purchaserMemberId: ctx.memberId,
-        displayName: isRenewal ? undefined : employee.name,
         endDate: null,
         sourceType: 'subscription',
         purchaseAmountCNY: amount,
@@ -197,7 +196,11 @@ export class SubscriptionService {
         },
       },
     });
-    return { ...subscription, employee: withEmployeeAvatar(subscription.employee) };
+    return {
+      ...subscription,
+      name: subscription.name ?? subscription.employee.name,
+      employee: withEmployeeAvatar(subscription.employee),
+    };
   }
 
   /**
@@ -279,7 +282,11 @@ export class SubscriptionService {
       // 用 404 而非 403：不向越权者确认该资源是否存在
       throw new NotFoundException(`Subscription ${id} not found`);
     }
-    return { ...sub, employee: sub.employee ? withEmployeeAvatar(sub.employee) : sub.employee };
+    return {
+      ...sub,
+      name: sub.name ?? sub.employee?.name,
+      employee: sub.employee ? withEmployeeAvatar(sub.employee) : sub.employee,
+    };
   }
 
   /** 更新订阅上的企业侧配置 */
@@ -290,7 +297,11 @@ export class SubscriptionService {
       data: { config: config as any },
       include: { employee: { select: { id: true, name: true, avatar: true, position: true } } },
     });
-    return { ...updated, employee: withEmployeeAvatar(updated.employee) };
+    return {
+      ...updated,
+      name: updated.name ?? updated.employee.name,
+      employee: withEmployeeAvatar(updated.employee),
+    };
   }
 
   /**

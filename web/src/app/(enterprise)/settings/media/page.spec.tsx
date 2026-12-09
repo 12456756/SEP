@@ -213,7 +213,7 @@ describe('enterprise media configuration page', () => {
   it('shows loading and permits retry after a query failure', async () => {
     vi.mocked(api.get).mockRejectedValue(new ApiError(503, '图片配置不可用'));
     renderPage();
-    expect(screen.getByRole('status', { name: '加载图片配置' })).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: '加载多媒体配置' })).toBeInTheDocument();
     expect(await screen.findByRole('alert')).toHaveTextContent('图片配置不可用');
     mockConfig();
     fireEvent.click(screen.getByRole('button', { name: '重试' }));

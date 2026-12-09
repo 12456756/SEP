@@ -89,6 +89,21 @@ describe('SubscriptionService', () => {
   });
 
   describe('多租户隔离（越权路径）', () => {
+    it('未自定义的雇佣名称跟随当前市场名，真实自定义称呼保留', async () => {
+      const employee = {
+        id: 'emp-search', name: '搜索广告顾问', version: '1.0.0',
+        annualPriceCNY: new Decimal(100), avatar: null,
+      };
+      prisma.subscription.findMany.mockResolvedValue([
+        { id: 'sub-default', name: null, employee, templateVersion: '1.0.0' },
+        { id: 'sub-custom', name: '搜索推广小助手', employee, templateVersion: '1.0.0' },
+      ]);
+
+      const rows = await svc.findAll('user-acme-boss');
+
+      expect(rows.map(row => row.name)).toEqual(['搜索广告顾问', '搜索推广小助手']);
+    });
+
     it('❗访问别家企业的订阅 ID 必须失败', async () => {
       // 甲企业用户持合法 token，但 id 指向乙企业的订阅
       prisma.subscription.findUnique.mockResolvedValue({
@@ -121,11 +136,13 @@ describe('SubscriptionService', () => {
         id: 'sub-acme',
         enterpriseId: 'ent-acme',
         employeeId: 'emp-1',
-        employee: { id: 'emp-1', avatar: null },
+        name: null,
+        employee: { id: 'emp-1', name: '搜索广告顾问', avatar: null },
       });
 
       const sub = await svc.findOne('sub-acme', 'user-acme-boss');
       expect(sub.id).toBe('sub-acme');
+      expect(sub.name).toBe('搜索广告顾问');
     });
 
     it('列表查询必须带 enterpriseId 过滤，不能返回全表', async () => {
@@ -166,6 +183,7 @@ describe('SubscriptionService', () => {
 
       const data = prisma.subscription.create.mock.calls[0][0].data;
       expect(data.enterpriseId).toBe('ent-acme'); // 上下文值，非入参值
+      expect(data.name).toBeNull();
     });
 
     it('订阅唯一性检查按 (企业, 模板) 而非 (用户, 模板)', async () => {
