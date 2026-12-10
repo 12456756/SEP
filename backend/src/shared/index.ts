@@ -1923,6 +1923,7 @@ export * from './model-config.dto';
 
 export * from './enterprise-settings.dto';
 export * from './skill-version.dto';
+export * from './standalone-skill.dto';
 
 // ============================================================================
 // Cost Analytics DTOs

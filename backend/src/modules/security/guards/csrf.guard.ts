@@ -75,6 +75,12 @@ export class CsrfGuard implements CanActivate {
       return true;
     }
 
+    // This endpoint only accepts Bearer JWTs; native clients have no browser Origin.
+    if (method === 'POST' && /^\/api\/client\/standalone-skills\/[^/]+\/submit$/.test(path)
+      && !request.headers.origin && !request.headers.referer) {
+      return true;
+    }
+
     // Connector routes never authenticate with browser cookies. Native requests
     // use signed challenges or scoped grants; browser requests still validate Origin.
     const connectorRoute = method === 'POST' && (

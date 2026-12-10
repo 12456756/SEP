@@ -25,6 +25,7 @@ import {
   Gauge,
   Upload,
   ShieldCheck,
+  FileArchive,
 } from 'lucide-react';
 import { Avatar } from '@/components/ui/avatar';
 import { ThemeLogo } from '@/components/ui/theme-logo';
@@ -105,6 +106,7 @@ const NAV_GROUPS: NavGroup[] = [
       // 叫「技能库」而不是会议给的「能力迭代」：决策 1 要求「减少技术化表达」，
       // 而「迭代」正是技术词；「技能库 / 知识库」在同一组里天然对称，一眼看得懂各是什么。
       { href: '/capabilities', label: nav.capabilities, icon: Library },
+      { href: '/standalone-skills', label: '独立 Skill', icon: FileArchive, adminOnly: true },
       // 知识库是企业的文档资产，与技能库并列
       { href: '/knowledge', label: nav.knowledge, icon: BookOpen, adminOnly: true },
       //
@@ -164,6 +166,7 @@ const CRUMBS: CrumbMap = {
   contributions: nav.contributions,
   capabilities: nav.capabilities,
   skills: nav.capabilities,
+  'standalone-skills': '独立 Skill',
   wallet: '企业钱包',
   'compute-quota': '算力余额',
   audit: '安全与审计',

@@ -54,6 +54,7 @@ import { SkillImportModule } from './modules/skill-import/skill-import.module';
 import { EmployeeBundleModule } from './modules/employee-bundle/employee-bundle.module';
 import { validateSkillImportEnvironment } from './skill-import-environment';
 import { ComputeIntegrationModule } from './modules/compute-integration/compute-integration.module';
+import { StandaloneSkillModule } from './modules/standalone-skill/standalone-skill.module';
 
 @Module({
   imports: [
@@ -109,6 +110,7 @@ import { ComputeIntegrationModule } from './modules/compute-integration/compute-
     SubscriptionFulfillmentModule,
     DashboardModule,
     SkillVersionModule,
+    StandaloneSkillModule,
     CapabilityInsightModule,
     TaskPlanningModule,
     CapabilityContributionModule,

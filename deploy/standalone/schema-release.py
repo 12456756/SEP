@@ -17,11 +17,31 @@ app = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(app)
 bg = app.bg
 ROOT, SOURCE = app.ROOT, app.SOURCE
-REVIEWED = {'20261201011948_enterprise_employee_discount': 'a9b8f5bc17117768c41fd56d0a106db8a2d418f95d42d31550ecf915ed58dcbf'}
+REVIEWED = {
+    '20261201011948_enterprise_employee_discount': 'a9b8f5bc17117768c41fd56d0a106db8a2d418f95d42d31550ecf915ed58dcbf',
+    '20261210024002_add_scene_cases': 'd44cc7dbf9eb1a8db2c6c06cd049bd6315b64e30a2f1facb48164ecf40d459a8',
+    '20261210120000_standalone_skill_saved_drafts': 'e55f91de64f40b42f7b0edcd426f47deb5d386a630b9c6d41e5c7f44479b20f8',
+    '20261210120100_standalone_skill_submission': 'ff96cf78bbff007c895ae183e4bea362f6560656c182b658264148f9d60def6b',
+    '20261210120200_standalone_skill_enterprise_adoption': 'e6d65210470402a97fdb526c28dfe2513f241d6eb5f640107b512fd61bd94ccb',
+}
 EXPECTED_COLUMNS = {
     'enterprises': ['employeeDiscountPercent', 'employeeDiscountStartsAt', 'employeeDiscountEndsAt'],
     'order_items': ['employeeDiscountPercent', 'originalAnnualPriceCNY'],
     'orders': ['employeePriceExpiresAt'],
+    'standalone_skills': ['enterpriseId', 'ownerId', 'ownerName', 'submittedAt', 'submittedById',
+                          'submittedByName', 'submittedRevision', 'adoptedAt', 'adoptedById', 'adoptedByName', 'adoptedRevision'],
+}
+EXPECTED_REQUIRED_COLUMNS = {
+    'standalone_skills': ['id', 'enterpriseName', 'name', 'description', 'status', 'currentRevision', 'createdAt', 'updatedAt'],
+    'standalone_skill_revisions': ['id', 'skillId', 'revision', 'idempotencyKey', 'requestHash', 'packageKey',
+                                   'packageSha256', 'packageFilename', 'packageBytes', 'packageFileCount', 'content', 'createdAt'],
+    'scene_case_categories': ['id', 'name', 'createdAt', 'updatedAt'],
+    'scene_case_assets': ['id', 'kind', 'status', 'bytes', 'createdById', 'createdAt', 'updatedAt'],
+    'scene_cases': ['id', 'title', 'category', 'description', 'sortOrder', 'createdById', 'updatedById', 'revision', 'createdAt', 'updatedAt'],
+}
+EXPECTED_ENUMS = {
+    'StandaloneSkillStatus': ['SAVED_NOT_SUBMITTED', 'SUBMITTED'],
+    'SceneCaseAssetStatus': ['PROCESSING', 'READY', 'FAILED', 'DELETING'],
 }
 
 
@@ -49,11 +69,16 @@ def pending_migrations(rows, directory):
 
 
 def validate_columns(db):
-    for table, fields in EXPECTED_COLUMNS.items():
-        for field in fields:
-            value = bg.sql(db, f"SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='{table}' AND column_name='{field}';")
-            if value.strip() != 'YES':
-                raise RuntimeError('Expected nullable migration column is missing')
+    for columns, nullable in ((EXPECTED_COLUMNS, 'YES'), (EXPECTED_REQUIRED_COLUMNS, 'NO')):
+        for table, fields in columns.items():
+            for field in fields:
+                value = bg.sql(db, f"SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='{table}' AND column_name='{field}';")
+                if value.strip() != nullable:
+                    raise RuntimeError(f'Expected migration column is missing or has wrong nullability: {table}.{field}')
+    for name, labels in EXPECTED_ENUMS.items():
+        value = bg.sql(db, f"SELECT enumlabel FROM pg_enum JOIN pg_type ON enumtypid=pg_type.oid WHERE typname='{name}' ORDER BY enumsortorder;")
+        if value.splitlines() != labels:
+            raise RuntimeError('Expected migration enum is missing or changed: ' + name)
 
 
 def old_client_smoke(image, network, database_url, directory):

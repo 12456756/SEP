@@ -326,6 +326,9 @@ model User {
   personalWallet                    PersonalWallet?
   personalRechargeOrders            PersonalRechargeOrder[]
   toolExecutions                    ToolExecution[]
+  standaloneSkills                  StandaloneSkill[] @relation("StandaloneSkillOwner")
+  submittedStandaloneSkills         StandaloneSkill[] @relation("StandaloneSkillSubmitter")
+  adoptedStandaloneSkills           StandaloneSkill[] @relation("StandaloneSkillAdopter")
   auditLogs                         AuditLog[]              @relation("AuditActor")
 
   @@map("users")
@@ -470,6 +473,7 @@ model Enterprise {
   cartItems            CartItem[]
   subscriptionRequests SubscriptionRequest[]
   skillVersions        SkillVersion[]
+  standaloneSkills     StandaloneSkill[]
   skillDefaults        EnterpriseSkillDefault[]
   capabilities         Capability[]
   contributionRewards  ContributionRewardEvent[]
@@ -1312,6 +1316,68 @@ model SkillVersion {
   /// resolveEffectiveVersion 每次执行都要查「这个成员对这个能力有没有个人副本」
   @@index([ownerId, capabilityId])
   @@map("skill_versions")
+}
+
+enum StandaloneSkillStatus {
+  SAVED_NOT_SUBMITTED
+  SUBMITTED
+}
+
+/// User-created Skill drafts are separate from employee-bound Capability/SkillVersion.
+model StandaloneSkill {
+  id              String                @id @default(cuid())
+  enterpriseId    String?
+  enterprise      Enterprise?           @relation(fields: [enterpriseId], references: [id], onDelete: SetNull)
+  enterpriseName  String
+  ownerId         String?
+  owner            User?                 @relation("StandaloneSkillOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  ownerName       String?
+  name            String
+  description     String                @db.Text
+  status          StandaloneSkillStatus @default(SAVED_NOT_SUBMITTED)
+  currentRevision Int                   @default(0)
+  submittedRevision Int?
+  submittedVersion StandaloneSkillRevision? @relation("StandaloneSkillSubmission", fields: [id, submittedRevision], references: [skillId, revision], onDelete: NoAction, onUpdate: NoAction)
+  submittedById   String?
+  submittedBy     User?                 @relation("StandaloneSkillSubmitter", fields: [submittedById], references: [id], onDelete: SetNull)
+  submittedByName String?
+  submittedAt     DateTime?
+  adoptedRevision Int?
+  adoptedVersion  StandaloneSkillRevision? @relation("StandaloneSkillAdoption", fields: [id, adoptedRevision], references: [skillId, revision], onDelete: NoAction, onUpdate: NoAction)
+  adoptedById     String?
+  adoptedBy       User?                 @relation("StandaloneSkillAdopter", fields: [adoptedById], references: [id], onDelete: SetNull)
+  adoptedByName   String?
+  adoptedAt       DateTime?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  revisions       StandaloneSkillRevision[] @relation("StandaloneSkillRevisions")
+
+  @@index([enterpriseId, updatedAt, id])
+  @@index([ownerId, updatedAt, id])
+  @@index([enterpriseId, adoptedRevision])
+  @@map("standalone_skills")
+}
+
+model StandaloneSkillRevision {
+  id               String          @id @default(cuid())
+  skillId          String
+  skill            StandaloneSkill @relation("StandaloneSkillRevisions", fields: [skillId], references: [id], onDelete: Cascade)
+  submittedFor     StandaloneSkill[] @relation("StandaloneSkillSubmission")
+  adoptedFor       StandaloneSkill[] @relation("StandaloneSkillAdoption")
+  revision         Int
+  idempotencyKey   String          @unique @db.VarChar(128)
+  requestHash      String          @db.Char(64)
+  packageKey       String
+  packageSha256    String          @db.Char(64)
+  packageFilename  String
+  packageBytes     Int
+  packageFileCount Int
+  content          String          @db.Text
+  createdAt        DateTime        @default(now())
+
+  @@unique([skillId, revision])
+  @@index([skillId, createdAt, id])
+  @@map("standalone_skill_revisions")
 }
 
 /// 「这个企业版本采纳了哪些成员的个人改动」。

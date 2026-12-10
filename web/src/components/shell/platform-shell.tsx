@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, ShieldCheck, Users, Settings, Building2, LogOut, Wallet, ChevronLeft, ChevronRight, Megaphone, Menu, Package, PlaySquare } from 'lucide-react';
+import { LayoutDashboard, ShieldCheck, Users, Settings, Building2, LogOut, Wallet, ChevronLeft, ChevronRight, Megaphone, Menu, Package, PlaySquare, FileArchive } from 'lucide-react';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -44,6 +44,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/employees', label: '硅基员工', icon: Users },
       { href: '/admin/bundles', label: '员工套餐', icon: Package },
       { href: '/admin/capabilities', label: '硅基能力', icon: ShieldCheck, activePaths: ['/admin/skills', '/admin/contributions'] },
+      { href: '/admin/standalone-skills', label: '独立 Skill', icon: FileArchive },
     ],
   },
   {
@@ -81,6 +82,7 @@ const CRUMBS: CrumbMap = {
   // 能力管理的下钻页面
   contributions: '投稿审核',
   skills: '技能监控',
+  'standalone-skills': '独立 Skill',
   'auth-users': '认证中心',
   new: '新建',
   edit: '编辑',

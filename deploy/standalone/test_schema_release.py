@@ -93,5 +93,28 @@ class MigrationChecks(unittest.TestCase):
         backup.assert_not_called()
 
 
+class DecemberReleaseChecks(unittest.TestCase):
+    def test_exact_scene_and_standalone_skill_migrations_are_reviewed(self):
+        directory = Path(__file__).resolve().parents[2] / 'backend/prisma/migrations'
+        pending = {name for name in schema.REVIEWED if name.startswith('20261210')}
+        self.assertEqual(len(pending), 4)
+        rows = [{'name': path.name, 'checksum': hashlib.sha256((path / 'migration.sql').read_bytes().replace(b'\r\n', b'\n')).hexdigest(),
+                 'done': True, 'rolledBack': False} for path in directory.iterdir() if path.is_dir() and path.name not in pending]
+        self.assertEqual(schema.pending_migrations(rows, directory), sorted(pending))
+
+    def test_missing_new_table_or_enum_blocks_validation(self):
+        with patch.object(schema.bg, 'sql', return_value='YES'):
+            with self.assertRaisesRegex(RuntimeError, 'standalone_skills.id'):
+                schema.validate_columns('database')
+        def result(_db, query):
+            if 'pg_enum' in query:
+                return 'SAVED_NOT_SUBMITTED'
+            return 'YES' if any(f"column_name='{field}'" in query and f"table_name='{table}'" in query
+                                for table, fields in schema.EXPECTED_COLUMNS.items() for field in fields) else 'NO'
+        with patch.object(schema.bg, 'sql', side_effect=result):
+            with self.assertRaisesRegex(RuntimeError, 'StandaloneSkillStatus'):
+                schema.validate_columns('database')
+
+
 if __name__ == '__main__':
     unittest.main()

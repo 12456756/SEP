@@ -63,6 +63,14 @@ describe('CsrfGuard', () => {
   });
 
   describe('CSRF 保护（POST/PUT/DELETE）', () => {
+    it('allows native personal Skill submissions while rejecting untrusted browser origins', () => {
+      expect(guard.canActivate(createMockContext('POST', '/api/client/standalone-skills/skill-1/submit'))).toBe(true);
+      expect(() => guard.canActivate(createMockContext('POST', '/api/client/standalone-skills/skill-1/submit', {
+        origin: 'https://evil.com',
+      }))).toThrow(ForbiddenException);
+      expect(() => guard.canActivate(createMockContext('POST', '/api/client/standalone-skills/skill-1/other')))
+        .toThrow(ForbiddenException);
+    });
     it('来自允许源的 POST 请求应该通过', () => {
       const context = createMockContext('POST', '/api/users', {
         origin: 'https://example.com',
