@@ -61,6 +61,7 @@ export const DEFAULT_MODEL_ID = "gemini-3.5-flash-high";
 // ============================================================================
 
 export * from './model-runtime-policy';
+export * from './scene-case.dto';
 export const UpdateSettingsDtoSchema = z.record(z.string(), z.string());
 export type UpdateSettingsDto = z.infer<typeof UpdateSettingsDtoSchema>;
 

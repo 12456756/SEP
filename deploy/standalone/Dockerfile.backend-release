@@ -34,5 +34,6 @@ COPY --from=builder /app/backend/dist /app/dist
 COPY --from=builder /prod-bundle/prisma /app/prisma
 COPY --from=builder /app/deploy/standalone/prisma-client-artifact.cjs /app/prisma/prisma-client-artifact.cjs
 USER node
-RUN node /app/prisma/prisma-client-artifact.cjs check /app && \
+RUN ffmpeg -version >/dev/null && ffprobe -version >/dev/null && \
+    node /app/prisma/prisma-client-artifact.cjs check /app && \
     node -e "require('sharp')({ create: { width: 1, height: 1, channels: 3, background: '#ffffff' } }).png().toBuffer().then(() => console.log('Sharp runtime verified')).catch(error => { console.error(error); process.exit(1); })"

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, ShieldCheck, Users, Settings, Building2, LogOut, Wallet, ChevronLeft, ChevronRight, Megaphone, Menu, Package } from 'lucide-react';
+import { LayoutDashboard, ShieldCheck, Users, Settings, Building2, LogOut, Wallet, ChevronLeft, ChevronRight, Megaphone, Menu, Package, PlaySquare } from 'lucide-react';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -60,6 +60,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: '平台',
     links: [
       { href: '/admin/announcements', label: '公告', icon: Megaphone },
+      { href: '/admin/scene-cases', label: '场景案例', icon: PlaySquare },
       { href: '/admin/settings', label: '系统设置', icon: Settings, exact: true },
       { href: '/admin/audit', label: '安全与审计', icon: ShieldCheck },
       { href: '/admin/auth-users', label: '认证中心', icon: ShieldCheck },

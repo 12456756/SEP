@@ -696,6 +696,67 @@ enum InvitationEmailStatus {
 // Digital Employee (硅基员工)
 // ============================================================================
 
+model SceneCaseCategory {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("scene_case_categories")
+}
+
+enum SceneCaseAssetStatus {
+  PROCESSING
+  READY
+  FAILED
+  DELETING
+}
+
+model SceneCaseAsset {
+  id          String               @id @default(cuid())
+  kind        String
+  status      SceneCaseAssetStatus @default(PROCESSING)
+  bytes       Int
+  duration    Float?
+  error       String?
+  createdById String
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+  draftVideos SceneCase[]          @relation("SceneDraftVideo")
+  draftCovers SceneCase[]          @relation("SceneDraftCover")
+  liveVideos  SceneCase[]          @relation("SceneLiveVideo")
+  liveCovers  SceneCase[]          @relation("SceneLiveCover")
+
+  @@index([status, updatedAt])
+  @@map("scene_case_assets")
+}
+
+model SceneCase {
+  id               String          @id @default(cuid())
+  title            String
+  category         String
+  description      String
+  sortOrder        Int             @default(0)
+  videoId          String?
+  coverId          String?
+  video            SceneCaseAsset? @relation("SceneDraftVideo", fields: [videoId], references: [id], onDelete: Restrict)
+  cover            SceneCaseAsset? @relation("SceneDraftCover", fields: [coverId], references: [id], onDelete: Restrict)
+  published        Json?
+  publishedVideoId String?
+  publishedCoverId String?
+  publishedVideo   SceneCaseAsset? @relation("SceneLiveVideo", fields: [publishedVideoId], references: [id], onDelete: Restrict)
+  publishedCover   SceneCaseAsset? @relation("SceneLiveCover", fields: [publishedCoverId], references: [id], onDelete: Restrict)
+  publishedAt      DateTime?
+  createdById      String
+  updatedById      String
+  revision         Int             @default(0)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([publishedAt])
+  @@map("scene_cases")
+}
+
 model DigitalEmployee {
   id                 String           @id @default(cuid())
   name               String

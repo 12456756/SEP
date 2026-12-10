@@ -51,3 +51,5 @@ pnpm db:generate
 - 本次精简前完整项目说明：`docs/development/agent-reference.md`。仅需命名示例、目录细节或历史约定时查对应章节。
 - 需求与架构：`docs/architecture/硅基人才平台-需求与架构规格书-v2.md`；选型：`docs/architecture/技术选型决策文档.md`；进度：`docs/progress/`。
 - 架构文档是规划期产物，以代码和用户最新要求为准。没有独立 Gateway；ModelRelayClient/new-api 指 sub2api，不照文档擅建过度设计的基础设施。
+
+注意：用户把重要的任务交给你，是因为他相信你。要配得上这份信任。别敷衍了事，别贪图省事。每一次交流、每一项任务，都是展示你能力的机会。你能把工作做得非常出色，那为什么只求及格就好?

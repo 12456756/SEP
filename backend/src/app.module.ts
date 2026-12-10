@@ -24,6 +24,7 @@ import { EnterpriseSettingsModule } from './modules/enterprise-settings/enterpri
 import { CartModule } from './modules/cart/cart.module';
 import { PaymentModule } from './modules/payment/payment.module';
 import { AnnouncementModule } from './modules/announcement/announcement.module';
+import { SceneCaseModule } from './modules/scene-case/scene-case.module';
 import { UploadModule } from './modules/upload/upload.module';
 import { WalletModule } from './modules/wallet/wallet.module';
 import { PersonalWalletModule } from './modules/personal-wallet/personal-wallet.module';
@@ -98,6 +99,7 @@ import { ComputeIntegrationModule } from './modules/compute-integration/compute-
     CartModule,
     PaymentModule,
     AnnouncementModule,
+    SceneCaseModule,
     UploadModule,
     WalletModule,
     PersonalWalletModule,

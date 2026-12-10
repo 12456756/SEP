@@ -11,6 +11,7 @@ const LINKS = [
   { href: '/marketplace', label: '元机AI人才市场' },
   { href: '#pricing', label: '定价' },
   { href: '#faq', label: '常见问题' },
+  { href: '/cases', label: '场景案例' },
 ] as const;
 
 /**
